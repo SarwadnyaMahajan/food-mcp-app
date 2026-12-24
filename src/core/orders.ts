@@ -1,0 +1,185 @@
+import { createHash, randomBytes, randomInt } from "node:crypto";
+import { and, asc, desc, eq } from "drizzle-orm";
+import type { Db, Tx } from "@/db/client";
+import { cartItems, carts, confirmations, orderEvents, orderItems, orders, type Snapshot } from "@/db/schema";
+import { assertOrderable, cartLines, cartTotal, freshCaller, lockCart, type CartLine } from "./cart";
+import { CONFIRMATION_TTL_MINUTES, RECONFIRM_ABOVE, SIMULATOR_SECONDS, type OrderStatus } from "./constants";
+import { DomainError } from "./errors";
+import { etaMinutes } from "./eta";
+import type { Caller } from "./tokens";
+
+const hashId = (id: string) => createHash("sha256").update(id).digest("hex");
+const ORDER_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+const newOrderId = () => `TW-${Array.from({ length: 10 }, () => ORDER_ALPHABET[randomInt(ORDER_ALPHABET.length)]).join("")}`;
+
+async function issueConfirmation(tx: Tx, row: { userId: string; cartVersion: number; snapshot: Snapshot; total: number; stage: number }, now: Date) {
+  const id = `cnf_${randomBytes(24).toString("base64url")}`;
+  const expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MINUTES * 60_000);
+  await tx.insert(confirmations).values({ ...row, idHash: hashId(id), expiresAt });
+  return { confirmation_id: id, expires_at: expiresAt.toISOString() };
+}
+
+/** Checks the whole cart again and describes exactly what would be ordered. */
+function snapshotCart(caller: Caller & { address: string }, lines: CartLine[], extraAllergens: string[]): { snapshot: Snapshot; total: number } {
+  const first = lines[0];
+  if (!first) throw new DomainError("CART_EMPTY", "The cart is empty.", "Add a dish with add_to_cart first.");
+  for (const line of lines) assertOrderable(caller, line, extraAllergens);
+  if (lines.some((l) => l.restaurantId !== first.restaurantId)) throw new Error("cart spans two restaurants");
+  return {
+    total: cartTotal(lines),
+    snapshot: {
+      restaurantId: first.restaurantId,
+      restaurantName: first.restaurantName,
+      address: caller.address,
+      etaMinutes: etaMinutes(lines.map((l) => l.prepMinutes), first, caller.profile),
+      items: lines.map((l) => ({ dishId: l.dishId, name: l.name, unitPrice: l.price, quantity: l.quantity })),
+    },
+  };
+}
+
+/** Field by field, because Postgres does not keep the key order of stored JSON. */
+const sameOrder = (a: Snapshot, b: Snapshot) => {
+  const key = (s: Snapshot) =>
+    JSON.stringify([s.restaurantId, s.address, s.items.map((i) => [i.dishId, i.unitPrice, i.quantity]).sort((x, y) => (String(x[0]) < String(y[0]) ? -1 : 1))]);
+  return key(a) === key(b);
+};
+
+export async function previewOrder(db: Db, caller: Caller, input: { maxTotal?: number } = {}, now = new Date()) {
+  return db.transaction(async (tx) => {
+    const cart = await lockCart(tx, caller.userId);
+    const me = await freshCaller(tx, caller.userId);
+    const { snapshot, total } = snapshotCart(me, await cartLines(tx, caller.userId), cart.excludeAllergens);
+
+    if (input.maxTotal !== undefined && total > input.maxTotal) {
+      throw new DomainError("OVER_MAX_TOTAL", `The total is ₹${total}, above the limit of ₹${input.maxTotal}.`, "Remove or swap something, or ask the user to raise the limit.", { total });
+    }
+    const confirmation = await issueConfirmation(tx, { userId: caller.userId, cartVersion: cart.version, snapshot, total, stage: 1 }, now);
+    const second = total > RECONFIRM_ABOVE;
+    return {
+      ...confirmation,
+      restaurant: { id: snapshot.restaurantId, name: snapshot.restaurantName },
+      items: snapshot.items.map((i) => ({ dish_id: i.dishId, name: i.name, quantity: i.quantity, unit_price: i.unitPrice, line_total: i.unitPrice * i.quantity })),
+      total,
+      address: snapshot.address,
+      eta_minutes: snapshot.etaMinutes,
+      safety_check: { diet: me.profile.diet, allergens_avoided: [...new Set([...me.profile.allergens, ...cart.excludeAllergens])].sort(), passed: true as const },
+      warnings: total > me.profile.budget ? [`The total ₹${total} is above the usual budget of ₹${me.profile.budget}.`] : [],
+      requires_second_confirmation: second,
+      next_step: "Show this to the user and wait for a clear yes before calling place_order.",
+    };
+  });
+}
+
+export async function placeOrder(db: Db, caller: Caller, confirmationId: string, now = new Date()) {
+  const idHash = hashId(confirmationId.trim());
+
+  // Returned, not thrown, when the second confirmation must be saved: a throw would roll it back.
+  const outcome = await db.transaction(async (tx) => {
+    const cart = await lockCart(tx, caller.userId);
+    const [confirmation] = await tx
+      .select()
+      .from(confirmations)
+      .where(and(eq(confirmations.idHash, idHash), eq(confirmations.userId, caller.userId)))
+      .for("update");
+    if (!confirmation) throw new DomainError("CONFIRMATION_INVALID", "That confirmation id is not valid.", "Call preview_order, show it to the user, and use the new id.");
+
+    if (confirmation.consumedAt) {
+      const [order] = await tx.select({ id: orders.id }).from(orders).where(eq(orders.confirmationHash, idHash));
+      throw new DomainError("CONFIRMATION_USED", "This confirmation was already used, so no new order was placed.", "Use track_order to see the existing order.", { order_id: order?.id });
+    }
+    if (confirmation.expiresAt <= now) throw new DomainError("CONFIRMATION_EXPIRED", "That confirmation has expired.", "Call preview_order and ask the user again.");
+    const changed = () => new DomainError("CART_CHANGED", "The order changed after the preview.", "Call preview_order and show the user the new version.");
+    if (confirmation.cartVersion !== cart.version) throw changed();
+
+    const me = await freshCaller(tx, caller.userId);
+    const { snapshot, total } = snapshotCart(me, await cartLines(tx, caller.userId), cart.excludeAllergens);
+    if (total !== confirmation.total || !sameOrder(snapshot, confirmation.snapshot)) throw changed();
+
+    if (total > RECONFIRM_ABOVE && confirmation.stage < 2) {
+      return { again: await issueConfirmation(tx, { userId: caller.userId, cartVersion: cart.version, snapshot, total, stage: 2 }, now), total };
+    }
+
+    const orderId = newOrderId();
+    await tx.update(confirmations).set({ consumedAt: now }).where(eq(confirmations.idHash, idHash));
+    await tx.insert(orders).values({
+      id: orderId, userId: caller.userId, confirmationHash: idHash, restaurantId: snapshot.restaurantId, restaurantName: snapshot.restaurantName,
+      address: snapshot.address, total, etaMinutes: snapshot.etaMinutes, status: "PLACED", placedAt: now,
+    });
+    await tx.insert(orderItems).values(snapshot.items.map((i) => ({ orderId, dishId: i.dishId, name: i.name, unitPrice: i.unitPrice, quantity: i.quantity })));
+    await tx.insert(orderEvents).values({ orderId, status: "PLACED", at: now });
+    await tx.delete(cartItems).where(eq(cartItems.userId, caller.userId));
+    await tx.update(carts).set({ version: cart.version + 1, excludeAllergens: [], updatedAt: now }).where(eq(carts.userId, caller.userId));
+    return { orderId };
+  });
+
+  if (outcome.again) {
+    throw new DomainError(
+      "NEEDS_RECONFIRMATION",
+      `No order was placed. ₹${outcome.total} is above ₹${RECONFIRM_ABOVE}, so the user must confirm a second time.`,
+      "Tell the user the total and ask again. Only after another clear yes, call place_order with the new confirmation_id.",
+      { ...outcome.again, total: outcome.total },
+    );
+  }
+  return trackOrder(db, caller, outcome.orderId, now);
+}
+
+const FLOW = Object.entries(SIMULATOR_SECONDS) as [Exclude<OrderStatus, "CANCELLED">, number][];
+const isFinal = (s: OrderStatus) => s === "DELIVERED" || s === "CANCELLED";
+const canCancel = (s: OrderStatus) => s === "PLACED" || s === "ACCEPTED";
+
+/** Locks the order and writes any status it should have reached by now, each with its own due time. */
+async function advance(tx: Tx, caller: Caller, orderId: string | undefined, now: Date) {
+  const [order] = await tx
+    .select()
+    .from(orders)
+    .where(and(eq(orders.userId, caller.userId), orderId ? eq(orders.id, orderId.trim().toUpperCase()) : undefined))
+    .orderBy(desc(orders.placedAt), desc(orders.id))
+    .limit(1)
+    .for("update");
+  if (!order) throw new DomainError("NOT_FOUND", orderId ? "There is no order with that id." : "There are no orders yet.");
+  if (isFinal(order.status)) return order;
+
+  const due = FLOW.map(([status, seconds]) => ({ status, at: new Date(order.placedAt.getTime() + seconds * 1000) })).filter((e) => e.at <= now);
+  const latest = due.at(-1);
+  if (!latest || latest.status === order.status) return order;
+  await tx.insert(orderEvents).values(due.map((e) => ({ orderId: order.id, ...e }))).onConflictDoNothing();
+  await tx.update(orders).set({ status: latest.status }).where(eq(orders.id, order.id));
+  return { ...order, status: latest.status };
+}
+
+async function describeOrder(tx: Tx, order: typeof orders.$inferSelect) {
+  const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id)).orderBy(asc(orderItems.dishId));
+  const events = await tx.select().from(orderEvents).where(eq(orderEvents.orderId, order.id)).orderBy(asc(orderEvents.at));
+  return {
+    order_id: order.id,
+    status: order.status,
+    restaurant: { id: order.restaurantId, name: order.restaurantName },
+    items: items.map((i) => ({ dish_id: i.dishId, name: i.name, quantity: i.quantity, unit_price: i.unitPrice, line_total: i.unitPrice * i.quantity })),
+    total: order.total,
+    address: order.address,
+    eta_minutes: order.etaMinutes,
+    placed_at: order.placedAt.toISOString(),
+    history: events.map((e) => ({ status: e.status as OrderStatus, at: e.at.toISOString() })),
+    can_cancel: canCancel(order.status),
+    /** The demo simulator runs in minutes, faster than eta_minutes suggests. */
+    simulated: true as const,
+  };
+}
+
+export const trackOrder = (db: Db, caller: Caller, orderId?: string, now = new Date()) =>
+  db.transaction(async (tx) => describeOrder(tx, await advance(tx, caller, orderId, now)));
+
+/** Safe to repeat: cancelling a cancelled order just returns it. */
+export async function cancelOrder(db: Db, caller: Caller, orderId: string, now = new Date()) {
+  return db.transaction(async (tx) => {
+    const order = await advance(tx, caller, orderId, now);
+    if (order.status !== "CANCELLED") {
+      if (!canCancel(order.status)) {
+        throw new DomainError("NOT_CANCELLABLE", `The order is ${order.status.toLowerCase().replaceAll("_", " ")}, so it can no longer be cancelled.`, undefined, { status: order.status });
+      }
+      await tx.insert(orderEvents).values({ orderId: order.id, status: "CANCELLED", at: now });
+      await tx.update(orders).set({ status: "CANCELLED" }).where(eq(orders.id, order.id));
+    }
+    return describeOrder(tx, { ...order, status: "CANCELLED" });
+  });
+}

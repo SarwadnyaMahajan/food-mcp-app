@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, doublePrecision, index, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -124,3 +124,105 @@ export const dishConcepts = pgTable(
   (t) => [primaryKey({ columns: [t.dishId, t.conceptId] }), index("dish_concepts_concept_idx").on(t.conceptId)],
 );
 
+
+/** One row per user. Every change locks this row and raises `version`. */
+export const carts = pgTable("carts", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  version: integer("version").notNull().default(1),
+  /** Allergens mentioned in the chat, on top of the profile. */
+  excludeAllergens: text("exclude_allergens").array().notNull().default(sql`'{}'::text[]`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const cartItems = pgTable(
+  "cart_items",
+  {
+    userId: text("user_id").notNull().references(() => carts.userId, { onDelete: "cascade" }),
+    dishId: text("dish_id").notNull().references(() => dishes.id),
+    quantity: integer("quantity").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.dishId] }), check("cart_items_quantity_check", sql`${t.quantity} > 0`)],
+);
+
+/** What the user was shown. Order placement compares the live cart against it. */
+export type Snapshot = {
+  restaurantId: string;
+  restaurantName: string;
+  address: string;
+  etaMinutes: number;
+  items: { dishId: string; name: string; unitPrice: number; quantity: number }[];
+};
+
+export const confirmations = pgTable(
+  "confirmations",
+  {
+    idHash: text("id_hash").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    cartVersion: integer("cart_version").notNull(),
+    snapshot: jsonb("snapshot").$type<Snapshot>().notNull(),
+    total: integer("total").notNull(),
+    /** 1 comes from preview_order. 2 is the extra confirmation for large orders. */
+    stage: integer("stage").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("confirmations_user_idx").on(t.userId)],
+);
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Unique, so the database itself refuses a second order from one confirmation. */
+    confirmationHash: text("confirmation_hash").notNull(),
+    restaurantId: text("restaurant_id").notNull().references(() => restaurants.id),
+    restaurantName: text("restaurant_name").notNull(),
+    address: text("address").notNull(),
+    total: integer("total").notNull(),
+    etaMinutes: integer("eta_minutes").notNull(),
+    status: text("status", { enum: ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] }).notNull(),
+    placedAt: timestamp("placed_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex("orders_confirmation_unique").on(t.confirmationHash), index("orders_user_placed_idx").on(t.userId, t.placedAt)],
+);
+
+export const orderItems = pgTable(
+  "order_items",
+  {
+    orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    dishId: text("dish_id").notNull().references(() => dishes.id),
+    name: text("name").notNull(),
+    unitPrice: integer("unit_price").notNull(),
+    quantity: integer("quantity").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.dishId] })],
+);
+
+/** Append-only status history. Also the outbox if a message queue is ever added. */
+export const orderEvents = pgTable(
+  "order_events",
+  {
+    orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    status: text("status").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.status] })],
+);
+
+/** What each tool call decided. Holds no message text, tokens or profile data. */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    requestId: text("request_id").notNull(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    tool: text("tool").notNull(),
+    decision: text("decision").notNull(),
+    latencyMs: integer("latency_ms").notNull(),
+    at: createdAt(),
+  },
+  (t) => [index("audit_log_user_idx").on(t.userId)],
+);

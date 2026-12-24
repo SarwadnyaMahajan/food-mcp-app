@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DomainError, type ErrorCode } from "@/core/errors";
 
-const STATUS: Record<ErrorCode, number> = {
+const STATUS: Partial<Record<ErrorCode, number>> = {
   INVALID_INPUT: 400,
   UNSUPPORTED_CITY: 400,
   UNAUTHORIZED: 401,
@@ -41,7 +41,7 @@ export async function respond(work: () => Promise<unknown>): Promise<Response> {
     if (err instanceof DomainError) {
       if (err.code === "UNAUTHORIZED") headers["www-authenticate"] = "Bearer";
       if (err.code === "RATE_LIMITED") headers["retry-after"] = "60";
-      return Response.json({ error: { code: err.code, message: err.message, next_step: err.nextStep } }, { status: STATUS[err.code], headers });
+      return Response.json({ error: { code: err.code, message: err.message, next_step: err.nextStep } }, { status: STATUS[err.code] ?? 409, headers });
     }
     console.error(JSON.stringify({ level: "error", requestId, message: err instanceof Error ? err.message : "unknown" }));
     return Response.json({ error: { code: "INTERNAL", message: "Something went wrong.", request_id: requestId } }, { status: 500, headers });

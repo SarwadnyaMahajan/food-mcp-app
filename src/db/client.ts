@@ -4,12 +4,14 @@ import * as schema from "./schema";
 /** Works with Neon in production and embedded Postgres in development and tests. */
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
 export const LOCAL_DB_DIR = ".local/pglite";
 export const MIGRATIONS_DIR = "drizzle";
 
 export type Connection = { db: Db; migrate: () => Promise<void>; close: () => Promise<void> };
 
-async function connectPostgres(url: string): Promise<Connection> {
+export async function connectPostgres(url: string): Promise<Connection> {
   const { Pool } = await import("pg");
   const { drizzle } = await import("drizzle-orm/node-postgres");
   // Always verify the server certificate, whatever a future driver version makes "require" mean.

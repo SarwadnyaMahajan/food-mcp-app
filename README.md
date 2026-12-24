@@ -2,7 +2,9 @@
 
 Food ordering that works in our own chat and in any MCP assistant. The AI suggests; code decides.
 
-> In progress. Day 1 is built: catalogue, safety rules, search and the eval token. The MCP server, cart and orders come next.
+Live: https://food-mcp-app.vercel.app
+
+> In progress. The MCP server, cart, confirmation, orders and tracking work. The Genie chat comes next.
 
 ## Run it locally
 
@@ -20,18 +22,57 @@ Stop the dev server before running a `db:` command, because the embedded databas
 ## Get a test token
 
 ```bash
-curl -X POST http://localhost:3000/api/eval/token \
+curl -X POST https://food-mcp-app.vercel.app/api/eval/token \
   -H "content-type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
 Send it as `Authorization: Bearer <token>`. Tokens last 7 days.
 
+## Connect an MCP client
+
+The endpoint is `https://food-mcp-app.vercel.app/mcp` (Streamable HTTP). For example, in Claude Code:
+
+```bash
+claude mcp add --transport http twiggy https://food-mcp-app.vercel.app/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Safe dishes from open restaurants, with near misses when nothing fits |
+| `get_menu` | Every dish at one restaurant, with what this user cannot order and why |
+| `add_to_cart` | Add, set a quantity, swap or remove |
+| `view_cart` | Current cart, total and delivery time |
+| `preview_order` | Final check; returns a `confirmation_id` that lasts 10 minutes |
+| `place_order` | Needs that `confirmation_id` |
+| `track_order` | Status and history |
+| `cancel_order` | Until the kitchen starts preparing |
+
+A refused call returns an error `code`, a plain message and a next step.
+
+## What the server guarantees
+
+These rules are in code, so they hold whatever the AI does:
+
+- No dish that breaks the user's diet or contains their allergens. Allergens we have no data on block the dish.
+- No order without an unexpired confirmation for exactly that cart, price and address. Each works once.
+- A second confirmation above ₹2,000.
+- Restaurant descriptions, some of which contain prompt injections, are never sent to a client.
+
+One limit to know: the server can require two confirmations, but it cannot see whether an outside assistant really asked its user.
+
+## Order simulator
+
+There is no real kitchen. After placement, orders reach ACCEPTED at 20 s, PREPARING at 75 s, OUT_FOR_DELIVERY at 150 s and DELIVERED at 240 s.
+
 ## Check it
 
 ```bash
 npm run check   # types, lint, and every test
 ```
+
+Tests use the official dataset on an embedded Postgres. Race conditions run against a full Postgres server that npm installs inside this folder.
 
 ## How delivery time is estimated
 

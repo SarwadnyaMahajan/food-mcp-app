@@ -24,3 +24,14 @@ export const DEFAULT_BUDGET = 500;
 export const RIDER_KMH = 25;
 
 export const EVAL_TOKEN_TTL_DAYS = 7;
+
+export const MAX_QUANTITY = 50;
+export const CONFIRMATION_TTL_MINUTES = 10;
+/** Orders above this total need a second, separate confirmation. */
+export const RECONFIRM_ABOVE = 2000;
+
+export const ORDER_STATUSES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** Seconds after placement at which the simulator reaches each status. */
+export const SIMULATOR_SECONDS = { PLACED: 0, ACCEPTED: 20, PREPARING: 75, OUT_FOR_DELIVERY: 150, DELIVERED: 240 } as const;

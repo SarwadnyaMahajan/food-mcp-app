@@ -89,7 +89,7 @@ twiggy_genie_v1/  official dataset, unchanged
 |---|---|---|
 | `search_restaurants` | query, cuisine, veg_only, max_price, min_rating, max_eta_minutes, min/max_spice, exclude_allergens | Returns matching dishes with each restaurant, saving a `get_menu` call. Includes nearest misses. |
 | `get_menu` | restaurant_id | All 25 dishes, each with `orderable` and `blocked_reasons` |
-| `add_to_cart` | dish_id, quantity, mode (`add` or `set`), replaces_dish_id, replace_cart | `set` handles "make it two"; `set` with 0 removes; `replaces_dish_id` handles swaps |
+| `add_to_cart` | dish_id, quantity, mode (`add` or `set`), replaces_dish_id, replace_cart, exclude_allergens | `set` handles "make it two"; `set` with 0 removes; `replaces_dish_id` handles swaps |
 | `view_cart` | none | |
 | `preview_order` | max_total (optional) | Returns `confirmation_id`, items, total, address, ETA, safety receipt |
 | `place_order` | confirmation_id | No address, price or item fields exist to tamper with |
@@ -363,9 +363,9 @@ Each of the 40 intents gets a hand-written answer key in `evals/cases/`, written
 | 4 | Evals, fixes, chat summaries, Attack Lab, README and ARCHITECTURE drafts | 25 or more intents reported; no safety violations |
 | 5 | "Your usual", saved tastes and order lookup, voice and Hinglish, group orders, local load test, final docs, demo rehearsal | Incognito check passes; submission list complete |
 
-**Status, 24 Dec 2026:** day 1 is built and tested locally. Still open from day 1: accounts, first deploy, and the free-limit checks. Rate limits are in memory until the Upstash account exists. Dish vectors move to the day 3 embedding check.
+**Status, 24 Dec 2026:** days 1 and 2 are built. The app runs on Vercel in Singapore, next to Neon. Still open: free-limit checks for Gemini and ElevenLabs, and shared rate limits, which stay in memory until the Upstash account exists. Dish vectors move to the day 3 embedding check.
 
-**Day 2 note:** the embedded test database has one connection, so the 20 simultaneous `place_order` test must run on a full Postgres (Docker or a Neon branch).
+**Race tests** run on a full Postgres 18 from the `embedded-postgres` package, because the in-memory test database has one connection.
 
 **Cut from the bottom first:** load test, group orders, cloud voice (browser speech stays), Attack Lab. Never cut days 1 to 3 or evals.
 

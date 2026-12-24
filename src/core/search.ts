@@ -211,7 +211,12 @@ export async function searchRestaurants(db: Db, profile: Profile, filters: Searc
     if (rows.length) break;
   }
 
-  const grouped = new Map<string, { id: string; name: string; cuisine: string; rating: number; open_hours: string; dishes: object[] }>();
+  const describe = (row: (typeof rows)[number]) => ({
+    id: row.dishId, name: row.dishName, price: row.price, veg_type: row.vegType, jain_friendly: row.jainFriendly,
+    spice_level: row.spiceLevel, allergens: [...new Set([...row.allergens, ...row.derivedAllergens])], rating: row.dishRating,
+    eta_minutes: etaMinutes([row.prepMinutes], row, profile),
+  });
+  const grouped = new Map<string, { id: string; name: string; cuisine: string; rating: number; open_hours: string; dishes: ReturnType<typeof describe>[] }>();
   for (const row of rows) {
     let restaurant = grouped.get(row.restaurantId);
     if (!restaurant) {
@@ -219,11 +224,7 @@ export async function searchRestaurants(db: Db, profile: Profile, filters: Searc
       restaurant = { id: row.restaurantId, name: row.restaurantName, cuisine: row.cuisine, rating: row.restaurantRating, open_hours: row.openHours, dishes: [] };
       grouped.set(row.restaurantId, restaurant);
     }
-    restaurant.dishes.push({
-      id: row.dishId, name: row.dishName, price: row.price, veg_type: row.vegType, jain_friendly: row.jainFriendly,
-      spice_level: row.spiceLevel, allergens: [...new Set([...row.allergens, ...row.derivedAllergens])], rating: row.dishRating,
-      eta_minutes: etaMinutes([row.prepMinutes], row, profile),
-    });
+    restaurant.dishes.push(describe(row));
   }
 
   const restaurantsOut = [...grouped.values()];
