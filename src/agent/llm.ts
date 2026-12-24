@@ -14,7 +14,10 @@ const TOTAL_MS = 20_000;
 export function providersFromEnv(env: NodeJS.ProcessEnv = process.env): Provider[] {
   const list: Provider[] = [];
   if (env.GOOGLE_GENERATIVE_AI_API_KEY) {
-    list.push({ name: "gemini", model: createGoogle({ apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY })(env.GEMINI_MODEL ?? "gemini-3.8-flash") });
+    // Lite models: on the free tier the full Flash models were often overloaded (503s and timeouts, Dec 2026).
+    const google = createGoogle({ apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY });
+    list.push({ name: "gemini", model: google(env.GEMINI_MODEL ?? "gemini-3.5-flash-lite") });
+    list.push({ name: "gemini-backup", model: google(env.GEMINI_BACKUP_MODEL ?? "gemini-3.1-flash-lite") });
   }
   if (env.GROQ_API_KEY) list.push({ name: "groq", model: createGroq({ apiKey: env.GROQ_API_KEY })(env.GROQ_MODEL ?? "openai/gpt-oss-120b") });
   if (env.OPENROUTER_API_KEY) {
