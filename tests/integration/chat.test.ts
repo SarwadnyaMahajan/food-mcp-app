@@ -1,16 +1,15 @@
 import { readFileSync } from "node:fs";
-import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
-import { APICallError } from "ai";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chat, type ChatDeps } from "@/agent/chat";
 import type { ChatEvent } from "@/agent/genie";
-import { createBreaker, type Provider } from "@/agent/llm";
+import { createBreaker } from "@/agent/llm";
 import type { ChatState } from "@/agent/state";
 import { viewCart } from "@/core/cart";
 import type { Connection, Db } from "@/db/client";
 import { conversations, dishes, messages, orders, profiles } from "@/db/schema";
 import { newUser, seededDb } from "../helpers";
+import { apiError, scripted, type Step } from "../helpers-model";
 
 let connection: Connection;
 let db: Db;
@@ -37,27 +36,6 @@ async function person(profile: object = {}, deps: Partial<ChatDeps> = {}) {
   const state = async () => (await db.select().from(conversations).where(eq(conversations.id, conversationId!)))[0]!.state as ChatState;
   return { user, send, state, orders: () => db.$count(orders, eq(orders.userId, user.userId)), id: () => conversationId! };
 }
-
-/** A scripted model. Each step is text, a tool call, or an error. */
-type Step = string | { tool: string; input: object } | Error;
-function scripted(steps: Step[], name = "mock") {
-  const prompts: unknown[] = [];
-  let i = 0;
-  const model = new MockLanguageModelV4({
-    doStream: async (options) => {
-      prompts.push(options);
-      const step = steps[Math.min(i++, steps.length - 1)]!;
-      if (step instanceof Error) throw step;
-      const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 1, text: 1, reasoning: undefined } };
-      const body = typeof step === "string"
-        ? [{ type: "text-start" as const, id: "t" }, { type: "text-delta" as const, id: "t", delta: step }, { type: "text-end" as const, id: "t" }]
-        : [{ type: "tool-call" as const, toolCallId: `c${i}`, toolName: step.tool, input: JSON.stringify(step.input) }];
-      return { stream: simulateReadableStream({ chunks: [{ type: "stream-start" as const, warnings: [] }, ...body, { type: "finish" as const, finishReason: { unified: typeof step === "string" ? ("stop" as const) : ("tool-calls" as const), raw: undefined }, usage }] }) };
-    },
-  });
-  return { provider: { name, model } satisfies Provider, prompts };
-}
-const apiError = (statusCode: number) => new APICallError({ message: "nope", url: "http://x", requestBodyValues: {}, statusCode, isRetryable: false });
 
 describe("ordering by chat, with no AI at all", () => {
   it("finds, previews, waits for yes, then orders", async () => {

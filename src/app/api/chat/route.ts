@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, gt } from "drizzle-orm";
+import { after } from "next/server";
 import { z } from "zod";
 import { chat, MAX_MESSAGE_LENGTH } from "@/agent/chat";
 import { createBreaker, providersFromEnv } from "@/agent/llm";
+import { summariseIfLong } from "@/agent/summary";
 import { viewCart } from "@/core/cart";
 import { DomainError } from "@/core/errors";
 import { trackOrder } from "@/core/orders";
@@ -67,6 +69,14 @@ export async function POST(req: Request): Promise<Response> {
     return respond(() => Promise.reject(err));
   }
 
+  const mayUseModel = async () => (await allowModel(caller.userId)) && (await allowModelTotal("all"));
+  const answered = Promise.withResolvers<string | null>();
+  // Runs once the reply has been sent, so nobody waits for it.
+  after(async () => {
+    const id = await answered.promise;
+    if (id) await summariseIfLong(db, id, { providers, breaker, mayUseModel });
+  });
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -74,14 +84,16 @@ export async function POST(req: Request): Promise<Response> {
       const send = (event: unknown) => {
         try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch {}
       };
+      let id: string | null = null;
       try {
-        await chat(
+        id = await chat(
           db, caller, { conversationId: body.conversation_id ?? undefined, text: body.text, clientMessageId: body.client_message_id },
-          { providers, breaker, mayUseModel: async () => (await allowModel(caller.userId)) && (await allowModelTotal("all")) }, send,
+          { providers, breaker, mayUseModel }, send,
         );
       } catch (err) {
         send({ type: "error", message: err instanceof DomainError ? err.message : "Something went wrong. Please try again." });
       }
+      answered.resolve(id);
       try { controller.close(); } catch {}
     },
   });

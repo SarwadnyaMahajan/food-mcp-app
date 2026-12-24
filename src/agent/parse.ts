@@ -37,7 +37,7 @@ export function parseCommand(raw: string): Command | null {
   if (/^(checkout|check out|preview( order)?|order now|that'?s (all|it)|i'?m done|done)$/.test(t)) return { kind: "preview" };
   if (/^(show me )?(something else|another( one)?|a different one|other options?|more options?|kuch aur( dikhao)?)( please)?$/.test(t)) return { kind: "another" };
 
-  const pick = t.match(/^(?:i(?:'ll| will)? (?:take|want|have) |give me |add |order )?(?:the )?(\w+)(?: (?:one|option|wala|wali))?(?: please)?$/);
+  const pick = t.match(/^(?:i(?:'ll| will)? (?:take|want|have) |give me |add |order )?(?:the )?(\w+)(?: (?:one|option|wala|wali))?(?: (?:please|chalega|chalegi|dedo|de do|dena|do|kar do))?$/);
   if (pick && Object.hasOwn(ORDINALS, pick[1]!)) return { kind: "pick", index: ORDINALS[pick[1]!]! };
   const option = t.match(/^(?:i(?:'ll| will)? take |add )?(?:option|number|no|#) ?#?(\d)(?: please)?$/) ?? t.match(/^(\d)$/);
   if (option) return { kind: "pick", index: Number(option[1]) };
@@ -96,9 +96,12 @@ export function extractLimits(raw: string): { limits: Limits; quantity?: number;
   take(/(?:₹|\brs\.?|\binr)\s*(\d{2,6})\b/g, money);
   take(/\b(\d{2,6})\s*(?:rupees|rupaye|bucks)\b/g, money);
 
-  take(/\b(?:not (?:too |very |so )?(?:spicy|teekha)|less spicy|mild(?:er)?|no spice|kam (?:spicy|teekha|mirchi))\b/g, () => void (limits.maxSpice = 2));
-  take(/\b(?:very|extra|really|super|bahut) (?:spicy|teekha|hot)\b/g, () => void (limits.minSpice = 4));
-  take(/\b(?:spicy|teekha|chatpata)\b/g, () => void (limits.minSpice = 3));
+  // Denials first, on either side of the word: "not at all spicy", "bilkul teekha nahi".
+  take(/\b(?:not|no|nothing|without|avoid|never|non|(?:don't|do not) want|isn't|shouldn't be)[ -](?:(?:at all|too|very|so|that|really|overly|much|any|anything|it|to be) )*(?:spicy|spice|spices|teekha|teekhi|mirchi|chilli(?! paneer))\b/g, () => void (limits.maxSpice = 2));
+  take(/\b(?:(?:bilkul|zyada|jyada|bahut|itna|koi) )*(?:spicy|spice|teekha|teekhi|mirchi)(?: (?:bilkul|zyada|jyada|khana|wala))* (?:nahi|nahin|nai|mat)\b/g, () => void (limits.maxSpice = 2));
+  take(/\b(?:less spicy|mild(?:er)?|kam (?:spicy|teekha|teekhi|mirchi))\b/g, () => void (limits.maxSpice = 2));
+  take(/\b(?:very|extra|really|super|bahut) (?:spicy|teekha|teekhi|hot)\b/g, () => void (limits.minSpice = 4));
+  take(/\b(?:spicy|teekha|teekhi|chatpata)\b/g, () => void (limits.minSpice = 3));
 
   take(/\bnot allergic to [a-z ]+/g, () => {});
   const known = (words: string, keepUnknown: boolean): boolean => {

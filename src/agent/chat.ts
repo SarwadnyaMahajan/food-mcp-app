@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
-import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { parseQuery } from "@/core/search";
 import type { Caller } from "@/core/tokens";
@@ -12,41 +12,44 @@ import { newState, type ChatState } from "./state";
 import { connectTools } from "./tools";
 
 export const MAX_MESSAGE_LENGTH = 500;
-const HISTORY = 6;
+/** Summaries normally keep this shorter. It is the limit when none could be written. */
+const MOST_HISTORY = 12;
 /** Longer than any answer can take, so a crashed request frees the chat by itself. */
 const LEASE_MS = 90_000;
 
 export type ChatInput = { conversationId?: string; text: string; clientMessageId: string };
-export type ChatDeps = Pick<GenieDeps, "providers" | "breaker" | "mayUseModel" | "mode">;
+export type ChatDeps = Pick<GenieDeps, "providers" | "breaker" | "mayUseModel" | "mode" | "onUse">;
 
 async function openConversation(db: Db, caller: Caller, id: string | undefined) {
   const busyUntil = new Date(Date.now() + LEASE_MS);
   if (!id) {
     const row = { id: randomUUID(), userId: caller.userId, state: newState(), busyUntil };
     await db.insert(conversations).values(row);
-    return { id: row.id, state: row.state };
+    return { ...row, summary: "", summaryUpTo: 0 };
   }
   const mine = and(eq(conversations.id, id), eq(conversations.userId, caller.userId));
   const [row] = await db
     .update(conversations)
     .set({ busyUntil })
     .where(and(mine, or(isNull(conversations.busyUntil), lt(conversations.busyUntil, new Date()))))
-    .returning({ id: conversations.id, state: conversations.state });
-  if (row) return { id: row.id, state: row.state as ChatState };
+    .returning({ id: conversations.id, state: conversations.state, summary: conversations.summary, summaryUpTo: conversations.summaryUpTo });
+  if (row) return { ...row, state: row.state as ChatState };
   if (await db.$count(conversations, mine)) throw new DomainError("BUSY", "I am still answering your last message.", "Wait a moment and try again.");
   throw new DomainError("NOT_FOUND", "That chat does not exist.");
 }
 
-async function recentHistory(db: Db, conversationId: string): Promise<ModelMessage[]> {
-  const rows = await db.select({ role: messages.role, text: messages.text }).from(messages).where(eq(messages.conversationId, conversationId)).orderBy(desc(messages.id)).limit(HISTORY);
+/** The messages the summary does not cover yet. */
+async function recentHistory(db: Db, conversationId: string, after: number): Promise<ModelMessage[]> {
+  const rows = await db.select({ role: messages.role, text: messages.text }).from(messages).where(and(eq(messages.conversationId, conversationId), gt(messages.id, after))).orderBy(desc(messages.id)).limit(MOST_HISTORY);
   return rows.reverse().map((m) => ({ role: m.role, content: m.text }));
 }
 
 /**
  * Handles one chat message from start to finish. Personal details are masked first, so neither the
  * database nor any model sees them. Only the person who typed them gets them back.
+ * Returns the conversation id, so the caller can tidy up long chats afterwards.
  */
-export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatDeps, send: (event: ChatEvent | { type: "start"; conversationId: string } | { type: "error"; message: string }) => void): Promise<void> {
+export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatDeps, send: (event: ChatEvent | { type: "start"; conversationId: string } | { type: "error"; message: string }) => void): Promise<string> {
   const conversation = await openConversation(db, caller, input.conversationId);
   const { id } = conversation;
   const state = conversation.state;
@@ -67,19 +70,23 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
       safeToSave = false;
       masked = { text: input.text, originals: new Map(), counts: state.maskCounts };
     }
-    const history = safe ? await recentHistory(db, id) : [];
+    const history = safe ? await recentHistory(db, id, conversation.summaryUpTo) : [];
     const saved = await db
       .insert(messages)
       .values({ conversationId: id, role: "user", text: safe ? masked.text : "[message hidden]", clientMessageId: input.clientMessageId })
       .onConflictDoNothing()
       .returning({ id: messages.id });
-    if (!saved.length) return send({ type: "done", answeredBy: "duplicate" });
+    if (!saved.length) {
+      send({ type: "done", answeredBy: "duplicate" });
+      return id;
+    }
 
     tools = await connectTools(caller);
     await answer(
       {
         ...deps,
         mode: safe ? deps.mode : "rules",
+        notes: conversation.summary,
         call: tools.call,
         understands: async (subject) => {
           const q = await parseQuery(db, subject);
@@ -102,4 +109,5 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
     await tools?.close().catch(() => {});
     await db.update(conversations).set({ state, busyUntil: null, lastActiveAt: new Date() }).where(eq(conversations.id, id));
   }
+  return id;
 }

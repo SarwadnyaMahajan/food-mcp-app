@@ -27,7 +27,8 @@ export type ShownDish = {
 export type Pending =
   | { kind: "confirm"; confirmationId: string; total: number; second: boolean }
   | { kind: "replace_cart"; dish: ShownDish; quantity: number }
-  | { kind: "pick"; quantity: number };
+  /** `suggested` is set when Genie named one dish, so a plain "yes" can mean that one. */
+  | { kind: "pick"; quantity: number; suggested?: string };
 
 export type ChatState = {
   limits: Limits;

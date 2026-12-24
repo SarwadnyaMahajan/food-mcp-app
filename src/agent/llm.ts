@@ -5,10 +5,13 @@ import { APICallError, streamText, type LanguageModel, type ModelMessage, type T
 
 export type Provider = { name: string; model: LanguageModel };
 export type ModelCall = { id: string; name: string; input: Record<string, unknown> };
-export type ModelStep = { provider: string; text: string; calls: ModelCall[]; messages: ModelMessage[]; tokens: number };
+export type ModelStep = { provider: string; text: string; calls: ModelCall[]; messages: ModelMessage[] };
+/** One attempt at one provider. Numbers only, so it is safe to log or count. */
+export type ModelUse = { provider: string; model: string; ok: boolean; status?: number; inputTokens: number; outputTokens: number; ms: number };
 
 const FIRST_CHUNK_MS = 8_000;
 const TOTAL_MS = 20_000;
+const MIN_USEFUL_MS = 1_500;
 
 /** Free tiers only, in order of preference. A provider without a key is left out. */
 export function providersFromEnv(env: NodeJS.ProcessEnv = process.env): Provider[] {
@@ -58,19 +61,28 @@ export type Breaker = ReturnType<typeof createBreaker>;
  * Returns null when every provider is out, which switches Genie to rule-based mode.
  */
 export async function runModel(
-  providers: Provider[], breaker: Breaker, input: { instructions: string; messages: ModelMessage[]; tools: ToolSet },
+  providers: Provider[], breaker: Breaker, input: { instructions: string; messages: ModelMessage[]; tools?: ToolSet },
+  options: { deadline?: number; onUse?: (use: ModelUse) => void; firstChunkMs?: number } = {},
 ): Promise<ModelStep | null> {
   for (const { name, model } of providers) {
     if (breaker.open(name)) continue;
+    const started = Date.now();
+    const left = (options.deadline ?? Infinity) - started;
+    if (left < MIN_USEFUL_MS) return null;
+    const used = { provider: name, model: typeof model === "string" ? model : model.modelId };
+    // The SDK's own first-chunk timer starts only after the provider answers, so a silent provider needs this one.
+    const silent = new AbortController();
+    const timer = setTimeout(() => silent.abort(new Error("model stayed silent")), Math.min(options.firstChunkMs ?? FIRST_CHUNK_MS, left));
     try {
       const result = streamText({
         model, ...input, maxRetries: 0, maxOutputTokens: 800, temperature: 0.2,
-        timeout: { totalMs: TOTAL_MS, firstChunkMs: FIRST_CHUNK_MS },
+        timeout: { totalMs: Math.min(TOTAL_MS, left) }, abortSignal: silent.signal,
         onError: () => {}, // handled below
       });
       let text = "";
       const calls: ModelCall[] = [];
       for await (const part of result.stream) {
+        if (part.type === "text-delta" || part.type === "reasoning-delta" || part.type === "tool-input-start" || part.type === "tool-call") clearTimeout(timer);
         if (part.type === "text-delta") text += part.text;
         else if (part.type === "tool-call") calls.push({ id: part.toolCallId, name: part.toolName, input: (part.input ?? {}) as Record<string, unknown> });
         else if (part.type === "error") throw part.error;
@@ -79,11 +91,15 @@ export async function runModel(
       if (!text.trim() && calls.length === 0) throw new Error("empty reply");
       const [response, usage] = await Promise.all([result.response, result.usage]);
       breaker.success(name);
-      return { provider: name, text: text.trim(), calls, messages: response.messages, tokens: usage.totalTokens ?? 0 };
+      options.onUse?.({ ...used, ok: true, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, ms: Date.now() - started });
+      return { provider: name, text: text.trim(), calls, messages: response.messages };
     } catch (err) {
       breaker.failure(name, err);
+      options.onUse?.({ ...used, ok: false, status: APICallError.isInstance(err) ? err.statusCode : undefined, inputTokens: 0, outputTokens: 0, ms: Date.now() - started });
       // Provider errors can echo the prompt, so only the kind of failure is logged.
       console.error(JSON.stringify({ level: "warn", source: "llm", provider: name, status: APICallError.isInstance(err) ? err.statusCode : undefined, kind: err instanceof Error ? err.name : "unknown" }));
+    } finally {
+      clearTimeout(timer);
     }
   }
   return null;

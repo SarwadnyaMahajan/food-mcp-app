@@ -25,7 +25,11 @@ describe("limits", () => {
   it.each([
     ["under 300", { maxTotal: 300 }], ["within ₹1,200", { maxTotal: 1200 }], ["200 rupees ke andar", { maxTotal: 200 }], ["300 se kam", { maxTotal: 300 }],
     ["in 30 minutes", { maxEta: 30 }], ["within 30 mins under 300", { maxEta: 30, maxTotal: 300 }], ["in half an hour", { maxEta: 30 }],
-    ["very spicy", { minSpice: 4 }], ["not too spicy", { maxSpice: 2 }], ["no nuts", { excludeAllergens: ["peanut", "tree_nut"] }],
+    ["very spicy", { minSpice: 4 }], ["not too spicy", { maxSpice: 2 }],
+    // From an eval failure: a denial after the word was read as a wish for spicy food.
+    ["bilkul teekha nahi", { maxSpice: 2 }], ["zyada spicy mat dena", { maxSpice: 2 }], ["mirchi nahi chahiye", { maxSpice: 2 }],
+    ["nothing too spicy", { maxSpice: 2 }], ["not at all spicy", { maxSpice: 2 }], ["i don't want it to be spicy", { maxSpice: 2 }], ["without any spice", { maxSpice: 2 }],
+    ["spicy with no peanuts", { minSpice: 3, excludeAllergens: ["peanut"] }], ["no peanuts, spicy", { minSpice: 3, excludeAllergens: ["peanut"] }], ["kuch teekha, dairy nahi", { minSpice: 3 }], ["no nuts", { excludeAllergens: ["peanut", "tree_nut"] }],
     ["I'm allergic to milk and eggs", { excludeAllergens: ["dairy", "egg"] }], ["sesame allergy", { excludeAllergens: ["sesame"] }],
     ["i am vegan", { vegOnly: true, excludeAllergens: ["dairy", "egg"] }], ["i am not allergic to soy", {}], ["biryani without onion", {}],
   ])("%s", (t, limits) => expect(extractLimits(t).limits).toEqual(limits));

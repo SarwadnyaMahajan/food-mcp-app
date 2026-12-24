@@ -6,6 +6,8 @@ import { seededDb } from "../helpers";
 
 let connection: Connection;
 let db: Db;
+// Next.js runs this once the reply is sent. There is no Next.js server here, so it runs straight away.
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (work: () => Promise<void>) => void work() }));
 vi.mock("@/db/client", async (original) => ({ ...(await original<typeof import("@/db/client")>()), getDb: async () => db }));
 const auth = await import("@/app/api/auth/[...all]/route");
 const profile = await import("@/app/api/profile/route");
