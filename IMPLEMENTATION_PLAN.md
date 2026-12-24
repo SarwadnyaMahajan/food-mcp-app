@@ -112,7 +112,7 @@ The 8 tool names stay exact, and edits go through `add_to_cart` rather than new 
 | concepts, concept_aliases, concept_edges, dish_concepts | ontology, with source and certified flag |
 | carts, cart_items | user_id, restaurant_id, version, constraints |
 | confirmations | hash, user_id, cart_version, snapshot, total, stage, expires_at, consumed_at |
-| conversations | user_id, state (JSON), summary, summarised_up_to, version, last_active_at |
+| conversations | user_id, state (JSON), busy_until, last_active_at; summary fields come on day 4 |
 | preferences | user_id, kind (like, dislike, spice level, favourite restaurant), concept or restaurant id, created_at |
 | messages | conversation_id, role, masked text, tool calls, client_message_id |
 | orders, order_items | user_id, unique confirmation_id, price snapshot, schedule, status |
@@ -166,7 +166,8 @@ Day 3 check: whether a small multilingual embedding model runs acceptably inside
 
 ```
 message
-  -> code router: yes / no / quantity / track / cancel  -> no LLM call
+  -> code router: yes / no / quantity / swap / track    -> no LLM call
+  -> food request where every word is understood        -> no LLM call
   -> otherwise LLM tool loop, 3 calls at most           -> MCP tools
   -> reply, tool trace and cart panel stream to the browser
 ```
@@ -197,7 +198,7 @@ Memory is stored facts, not a growing transcript. Five layers, all in Postgres. 
 - **"Yes" is bound to what was asked.** It places an order only if the open question is a valid preview. A "yes" to "add raita?" adds raita.
 - **Long chats:** see Summaries below. Older messages leave the prompt, so token use stays flat.
 - **Your usual:** a SQL count over the user's own delivered orders, favouring recent ones. It is a suggestion only: closed, repriced or newly unsafe dishes are caught by the normal checks, and it still needs preview and "yes". New users get a normal search.
-- **Two tabs or double send:** `client_message_id` stops repeats; a version check on the conversation makes the later write reload and retry.
+- **Two tabs or double send:** `client_message_id` stops repeats. A chat answers one message at a time; a second one gets "still answering" and can be sent again.
 - **Coming back later:** the cart is still there, prices and open status are checked again, and an expired preview is shown again.
 - **Outside assistants** such as Claude or Cursor keep their own chat. Our MCP server stays stateless and shares only cart, profile rules and orders, so a cart started in Claude shows up in the web app.
 - **Memory poisoning:** restaurant text and model output are never saved as preferences. Only the user's own actions and completed orders are.
@@ -363,7 +364,7 @@ Each of the 40 intents gets a hand-written answer key in `evals/cases/`, written
 | 4 | Evals, fixes, chat summaries, Attack Lab, README and ARCHITECTURE drafts | 25 or more intents reported; no safety violations |
 | 5 | "Your usual", saved tastes and order lookup, voice and Hinglish, group orders, local load test, final docs, demo rehearsal | Incognito check passes; submission list complete |
 
-**Status, 24 Dec 2026:** days 1 and 2 are built. The app runs on Vercel in Singapore, next to Neon. Still open: free-limit checks for Gemini and ElevenLabs, and shared rate limits, which stay in memory until the Upstash account exists. Dish vectors move to the day 3 embedding check.
+**Status, 24 Dec 2026:** days 1 to 3 are built. The AI path is tested only against a mock model until the keys arrive. The app runs on Vercel in Singapore, next to Neon. Still open: free-limit checks for Gemini and ElevenLabs, and shared rate limits, which stay in memory until the Upstash account exists. Dish vectors move to the day 3 embedding check.
 
 **Race tests** run on a full Postgres 18 from the `embedded-postgres` package, because the in-memory test database has one connection.
 

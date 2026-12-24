@@ -76,10 +76,10 @@ export async function lockCart(tx: Tx, userId: string): Promise<LockedCart> {
 }
 
 /** Reads the profile again inside the transaction, in case it changed since the request began. */
-export async function freshCaller(tx: Tx, userId: string): Promise<Caller & { address: string }> {
+export async function freshCaller(tx: Tx, userId: string): Promise<Caller & { address: string; addressLabel: string }> {
   const [p] = await tx.select().from(profiles).where(eq(profiles.userId, userId));
   if (!p) throw new DomainError("UNAUTHORIZED", "This account has no profile.");
-  return { userId, address: p.address, profile: { diet: p.diet, allergens: p.allergens, city: p.city as Caller["profile"]["city"], budget: p.budget, lat: p.lat, lng: p.lng } };
+  return { userId, address: p.address, addressLabel: p.addressLabel ? `${p.addressLabel}, ${p.city}` : `${p.city} city centre`, profile: { diet: p.diet, allergens: p.allergens, city: p.city as Caller["profile"]["city"], budget: p.budget, lat: p.lat, lng: p.lng } };
 }
 
 export async function cartLines(tx: Db | Tx, userId: string) {

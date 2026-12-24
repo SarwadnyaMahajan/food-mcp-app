@@ -1,0 +1,29 @@
+import { headers } from "next/headers";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getAuth, siteUrl } from "@/server/auth";
+import { loadProfile } from "@/server/session";
+import { ProfileForm } from "@/ui/ProfileForm";
+import { SignOut } from "@/ui/SignOut";
+import { TokenBox } from "@/ui/TokenBox";
+
+export const dynamic = "force-dynamic";
+
+export default async function ProfilePage() {
+  const session = await (await getAuth()).api.getSession({ headers: await headers() });
+  if (!session) redirect("/");
+  const p = await loadProfile(session.user.id);
+  return (
+    <>
+      <header className="bar"><Link className="brand" href="/">Twiggy Genie</Link>{p && <Link href="/">Back to chat</Link>}<SignOut /></header>
+      <main className="settings">
+        <div className="form">
+          <h1>{p ? "Your profile" : "Tell us what is safe for you"}</h1>
+          <p>Every suggestion and order is checked against this, in our own chat and in any assistant you connect.</p>
+          <ProfileForm saved={p ? { diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, address: p.address, address_label: p.addressLabel } : null} />
+        </div>
+        {p && <TokenBox endpoint={`${siteUrl()}/mcp`} />}
+      </main>
+    </>
+  );
+}

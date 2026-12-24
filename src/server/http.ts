@@ -7,6 +7,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   UNAUTHORIZED: 401,
   RATE_LIMITED: 429,
   NOT_FOUND: 404,
+  PROFILE_MISSING: 403,
 };
 
 const MAX_BODY_BYTES = 4_096;

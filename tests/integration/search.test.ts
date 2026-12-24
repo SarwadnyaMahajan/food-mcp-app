@@ -90,11 +90,19 @@ describe("filters", () => {
   });
 });
 
+it("loosens several limits before giving up on the dish itself", async () => {
+  const r = await run(profile("veg", "Bengaluru"), { query: "masala dosa", maxPrice: 1, maxEtaMinutes: 1 });
+  expect(r.relaxed).toEqual(["max_price", "max_eta_minutes"]);
+  expect(r.dishes.length).toBeGreaterThan(0);
+  for (const d of r.dishes) expect(d.name).toContain("Masala Dosa");
+});
+
 describe("query understanding", () => {
   it.each([
     ["chicken biryani", "Hyderabad", /Chicken Biryani/],
     ["murgh biryani", "Hyderabad", /Chicken Biryani/],
     ["golgappa", "Mumbai", /Pani Puri/],
+    ["mutton biryanis", "Chennai", /Mutton Biryani/],
     ["order me a masala dosa please", "Chennai", /^Masala Dosa/],
   ])("finds %s", async (query, city, name) => {
     const r = await run(profile("nonveg", city as City), { query });

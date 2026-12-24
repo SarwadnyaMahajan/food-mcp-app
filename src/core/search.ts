@@ -44,6 +44,12 @@ type ParsedQuery = {
 
 const emptyQuery = (): ParsedQuery => ({ groups: [], excludedConcepts: [], excludedAllergens: [], words: [], unchecked: [] });
 
+/** The phrase as typed, then with a plural last word made singular: "paneer biryanis" -> "paneer biryani". */
+const spellings = (words: string[]): string[] => {
+  const phrase = words.join(" ");
+  return /[^s]s$/.test(phrase) ? [phrase, phrase.slice(0, -1)] : [phrase];
+};
+
 /** Turns free text into ontology concepts. The longest phrase wins, so "chicken biryani" is one dish, not two words. */
 export async function parseQuery(db: Db, query: string): Promise<ParsedQuery> {
   const out = emptyQuery();
@@ -51,7 +57,7 @@ export async function parseQuery(db: Db, query: string): Promise<ParsedQuery> {
   const tokens = (text.match(/[\p{L}\p{N}'()]+/gu) ?? []).slice(0, 30);
 
   const phrases = new Set<string>();
-  for (let i = 0; i < tokens.length; i++) for (let n = 1; n <= 4 && i + n <= tokens.length; n++) phrases.add(tokens.slice(i, i + n).join(" "));
+  for (let i = 0; i < tokens.length; i++) for (let n = 1; n <= 4 && i + n <= tokens.length; n++) for (const p of spellings(tokens.slice(i, i + n))) phrases.add(p);
   if (phrases.size === 0) return out;
 
   const byAlias = new Map<string, string[]>();
@@ -68,8 +74,9 @@ export async function parseQuery(db: Db, query: string): Promise<ParsedQuery> {
       continue;
     }
     let size = Math.min(4, tokens.length - i);
-    while (size > 0 && !byAlias.has(tokens.slice(i, i + size).join(" "))) size--;
-    const ids = size > 0 ? byAlias.get(tokens.slice(i, i + size).join(" "))! : undefined;
+    const lookup = (n: number) => spellings(tokens.slice(i, i + n)).map((p) => byAlias.get(p)).find((x) => x);
+    while (size > 0 && !lookup(size)) size--;
+    const ids = size > 0 ? lookup(size) : undefined;
 
     if (negated) {
       // "no peanuts": exclude the allergen, and the matching food when we know one.
@@ -201,8 +208,10 @@ export async function searchRestaurants(db: Db, profile: Profile, filters: Searc
     }
   });
 
-  // First as asked, then one limit loosened at a time, then several together.
-  const attempts: Relaxable[][] = [[], ...active.map((r) => [r]), ...active.map((_, i) => active.slice(0, i + 1)).slice(1)];
+  // First as asked, then one limit loosened at a time, then several together. What the user asked to eat goes last.
+  const limits = active.filter((r) => r !== "query");
+  const attempts: Relaxable[][] = [[], ...limits.map((r) => [r]), ...limits.map((_, i) => limits.slice(0, i + 1)).slice(1)];
+  if (active.includes("query")) attempts.push(["query"], [...active]);
   let rows: Awaited<ReturnType<typeof runSearch>> = [];
   let relaxed: Relaxable[] = [];
   for (const attempt of attempts) {

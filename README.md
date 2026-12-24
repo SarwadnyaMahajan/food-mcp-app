@@ -4,7 +4,7 @@ Food ordering that works in our own chat and in any MCP assistant. The AI sugges
 
 Live: https://food-mcp-app.vercel.app
 
-> In progress. The MCP server, cart, confirmation, orders and tracking work. The Genie chat comes next.
+> In progress. Accounts, the Genie chat, the MCP server, orders and live tracking work. Evals, voice and group orders come next.
 
 ## Run it locally
 
@@ -17,6 +17,8 @@ npm run db:seed
 npm run dev
 ```
 
+All settings are optional and listed in `.env.example`.
+
 Stop the dev server before running a `db:` command, because the embedded database allows one process at a time.
 
 ## Get a test token
@@ -28,6 +30,27 @@ curl -X POST https://food-mcp-app.vercel.app/api/eval/token \
 ```
 
 Send it as `Authorization: Bearer <token>`. Tokens last 7 days.
+
+## The Genie chat
+
+Sign up on the site, save a profile, and ask for food in English or Hinglish. Genie is itself an MCP client of the same `/mcp` tools, so it has no way around the rules below.
+
+```
+message -> hide personal details -> code understands it?  yes -> MCP tools
+                                                          no  -> AI model -> MCP tools
+                                                                 (no model available -> rules)
+```
+
+- **Code first.** Yes, no, quantities, swaps, tracking and ordinary requests need no AI call.
+- **AI for the rest.** Gemini, then Groq, then OpenRouter, all on free plans. A provider that fails is skipped for a while. With no keys at all, Genie still works from rules.
+- **The model cannot order.** It never sees a confirmation id, and `place_order` is not among its tools. Code places an order only when a "yes" follows a preview.
+- **The model's words are checked.** Sentences that claim an order was placed, or quote a price no tool returned, are removed.
+
+## Privacy
+
+- The saved diet, allergies, name, email and address are never sent to an AI model.
+- Phone numbers, emails, UPI ids, card numbers, Aadhaar, PAN and most addresses typed in chat are hidden before the text reaches a model, the logs or the database.
+- This works by pattern, so a person's name or a loosely written address can still get through. Gemini's free plan may use what it receives to improve Google's products.
 
 ## Connect an MCP client
 

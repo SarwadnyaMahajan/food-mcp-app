@@ -17,7 +17,9 @@ export type ErrorCode =
   | "CONFIRMATION_USED"
   | "CART_CHANGED"
   | "NEEDS_RECONFIRMATION"
-  | "NOT_CANCELLABLE";
+  | "NOT_CANCELLABLE"
+  | "PROFILE_MISSING"
+  | "BUSY";
 
 /** An expected failure that is safe to show to the caller. */
 export class DomainError extends Error {

@@ -15,6 +15,13 @@
       "when": 1798105105716,
       "tag": "0001_ordering",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798106010487,
+      "tag": "0002_accounts_and_chat",
+      "breakpoints": true
     }
   ]
 }

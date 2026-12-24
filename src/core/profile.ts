@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CITY_CENTRES, DEFAULT_BUDGET, DEFAULT_CITY, type City, type Diet } from "./constants";
 import { DomainError } from "./errors";
+import { distanceKm } from "./eta";
 
 const key = (s: string) => s.trim().toLowerCase().replace(/[\s_-]+/g, " ");
 
@@ -84,4 +85,30 @@ export function parseProfile(input: unknown): Profile {
   }
   const city = parsed.data.city ? normaliseCity(parsed.data.city) : DEFAULT_CITY;
   return { diet: parsed.data.diet, allergens: parsed.data.allergens, budget: parsed.data.budget, city, ...CITY_CENTRES[city] };
+}
+
+const OwnProfileInput = z.object({
+  address: z.string().trim().min(3, "is too short").max(200),
+  address_label: z.string().trim().max(20).regex(/^[\p{L} ]*$/u, "can only have letters").nullish(),
+  lat: z.number().min(-90).max(90).nullish(),
+  lng: z.number().min(-180).max(180).nullish(),
+});
+
+/** Farther than this from the city centre, a shared location is not in the chosen city. */
+const MAX_KM_FROM_CENTRE = 40;
+
+/** The profile a signed-in user saves for themselves. */
+export function parseOwnProfile(input: unknown): Profile & { address: string; addressLabel: string } {
+  const base = parseProfile(input);
+  const parsed = OwnProfileInput.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new DomainError("INVALID_INPUT", `${issue?.path.join(".")}: ${issue?.message}`);
+  }
+  const { address, address_label, lat, lng } = parsed.data;
+  const point = lat != null && lng != null ? { lat, lng } : CITY_CENTRES[base.city];
+  if (distanceKm(point, CITY_CENTRES[base.city]) > MAX_KM_FROM_CENTRE) {
+    throw new DomainError("INVALID_INPUT", `Your location is not in ${base.city}.`, "Pick the city you are in, or save without a location.");
+  }
+  return { ...base, ...point, address, addressLabel: address_label ?? "" };
 }

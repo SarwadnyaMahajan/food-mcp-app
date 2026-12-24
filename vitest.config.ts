@@ -3,5 +3,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  test: { include: ["tests/**/*.test.ts"], testTimeout: 20_000, hookTimeout: 60_000 },
+  test: { include: ["tests/**/*.test.ts"], testTimeout: 20_000, hookTimeout: 60_000,
+    // Each database test runs its own Postgres. More workers than this can exhaust a laptop's memory.
+    maxWorkers: 4,
+  },
 });

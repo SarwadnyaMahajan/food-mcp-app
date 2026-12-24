@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import type { Db, Tx } from "@/db/client";
 import { mcpTokens, profiles, users } from "@/db/schema";
 import { EVAL_TOKEN_TTL_DAYS, type City } from "./constants";
 import { parseProfile, type Profile } from "./profile";
@@ -8,19 +8,31 @@ import { parseProfile, type Profile } from "./profile";
 const TOKEN = /^twg_[A-Za-z0-9_-]{43}$/;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
+async function issueToken(tx: Db | Tx, userId: string): Promise<string> {
+  const token = `twg_${randomBytes(32).toString("base64url")}`;
+  await tx.insert(mcpTokens).values({ tokenHash: hashToken(token), userId, expiresAt: new Date(Date.now() + EVAL_TOKEN_TTL_DAYS * 86_400_000) });
+  return token;
+}
+
+/** Gives a signed-in user a token for an outside assistant. Any earlier token stops working. */
+export const replaceToken = (db: Db, userId: string): Promise<string> =>
+  db.transaction(async (tx) => {
+    await revokeTokens(tx, userId);
+    return issueToken(tx, userId);
+  });
+
+export const revokeTokens = (db: Db | Tx, userId: string) =>
+  db.update(mcpTokens).set({ revokedAt: new Date() }).where(and(eq(mcpTokens.userId, userId), isNull(mcpTokens.revokedAt)));
+
 /** Creates a fresh, isolated user for automated tests. The raw token is returned once and never stored. */
 export async function createEvalUser(db: Db, input: unknown): Promise<{ token: string }> {
   const profile = parseProfile(input);
   const userId = randomUUID();
-  const token = `twg_${randomBytes(32).toString("base64url")}`;
+  let token = "";
   await db.transaction(async (tx) => {
     await tx.insert(users).values({ id: userId, name: "Eval user", email: `${userId}@eval.invalid`, isEval: true });
     await tx.insert(profiles).values({ userId, ...profile, address: `${profile.city} city centre` });
-    await tx.insert(mcpTokens).values({
-      tokenHash: hashToken(token),
-      userId,
-      expiresAt: new Date(Date.now() + EVAL_TOKEN_TTL_DAYS * 86_400_000),
-    });
+    token = await issueToken(tx, userId);
   });
   return { token };
 }

@@ -1,0 +1,51 @@
+import type { MaskCounts } from "@/privacy/mask";
+
+/** Limits the user stated in this chat. Code applies them to every search, so the model does not have to remember. */
+export type Limits = {
+  maxTotal?: number;
+  maxEta?: number;
+  minSpice?: number;
+  maxSpice?: number;
+  vegOnly?: boolean;
+  jain?: boolean;
+  excludeAllergens?: string[];
+};
+
+export type ShownDish = {
+  id: string;
+  name: string;
+  price: number;
+  spice: number;
+  eta: number;
+  rating: number;
+  jain: boolean;
+  restaurantId: string;
+  restaurant: string;
+};
+
+/** The one thing a "yes" would agree to right now. */
+export type Pending =
+  | { kind: "confirm"; confirmationId: string; total: number; second: boolean }
+  | { kind: "replace_cart"; dish: ShownDish; quantity: number }
+  | { kind: "pick"; quantity: number };
+
+export type ChatState = {
+  limits: Limits;
+  shown: ShownDish[];
+  /** The dish "it" refers to. */
+  focus?: string;
+  pending?: Pending;
+  maskCounts: MaskCounts;
+};
+
+export const newState = (): ChatState => ({ limits: {}, shown: [], maskCounts: {} });
+
+/** A new message can tighten allergies but never loosen them. Other limits take the newest value. */
+export function mergeLimits(old: Limits, next: Limits): Limits {
+  const excludeAllergens = [...new Set([...(old.excludeAllergens ?? []), ...(next.excludeAllergens ?? [])])];
+  const merged: Limits = { ...old, ...next, ...(excludeAllergens.length ? { excludeAllergens } : {}) };
+  if (next.minSpice !== undefined && next.maxSpice === undefined) delete merged.maxSpice;
+  if (next.maxSpice !== undefined && next.minSpice === undefined) delete merged.minSpice;
+  if (old.jain) merged.jain = true;
+  return merged;
+}

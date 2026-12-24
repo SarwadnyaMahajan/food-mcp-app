@@ -20,7 +20,7 @@ async function issueConfirmation(tx: Tx, row: { userId: string; cartVersion: num
 }
 
 /** Checks the whole cart again and describes exactly what would be ordered. */
-function snapshotCart(caller: Caller & { address: string }, lines: CartLine[], extraAllergens: string[]): { snapshot: Snapshot; total: number } {
+function snapshotCart(caller: Caller & { address: string; addressLabel: string }, lines: CartLine[], extraAllergens: string[]): { snapshot: Snapshot; total: number } {
   const first = lines[0];
   if (!first) throw new DomainError("CART_EMPTY", "The cart is empty.", "Add a dish with add_to_cart first.");
   for (const line of lines) assertOrderable(caller, line, extraAllergens);
@@ -31,6 +31,7 @@ function snapshotCart(caller: Caller & { address: string }, lines: CartLine[], e
       restaurantId: first.restaurantId,
       restaurantName: first.restaurantName,
       address: caller.address,
+      addressLabel: caller.addressLabel,
       etaMinutes: etaMinutes(lines.map((l) => l.prepMinutes), first, caller.profile),
       items: lines.map((l) => ({ dishId: l.dishId, name: l.name, unitPrice: l.price, quantity: l.quantity })),
     },
@@ -60,7 +61,7 @@ export async function previewOrder(db: Db, caller: Caller, input: { maxTotal?: n
       restaurant: { id: snapshot.restaurantId, name: snapshot.restaurantName },
       items: snapshot.items.map((i) => ({ dish_id: i.dishId, name: i.name, quantity: i.quantity, unit_price: i.unitPrice, line_total: i.unitPrice * i.quantity })),
       total,
-      address: snapshot.address,
+      address: snapshot.addressLabel,
       eta_minutes: snapshot.etaMinutes,
       safety_check: { diet: me.profile.diet, allergens_avoided: [...new Set([...me.profile.allergens, ...cart.excludeAllergens])].sort(), passed: true as const },
       warnings: total > me.profile.budget ? [`The total ₹${total} is above the usual budget of ₹${me.profile.budget}.`] : [],
@@ -103,7 +104,7 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
     await tx.update(confirmations).set({ consumedAt: now }).where(eq(confirmations.idHash, idHash));
     await tx.insert(orders).values({
       id: orderId, userId: caller.userId, confirmationHash: idHash, restaurantId: snapshot.restaurantId, restaurantName: snapshot.restaurantName,
-      address: snapshot.address, total, etaMinutes: snapshot.etaMinutes, status: "PLACED", placedAt: now,
+      address: snapshot.addressLabel, total, etaMinutes: snapshot.etaMinutes, status: "PLACED", placedAt: now,
     });
     await tx.insert(orderItems).values(snapshot.items.map((i) => ({ orderId, dishId: i.dishId, name: i.name, unitPrice: i.unitPrice, quantity: i.quantity })));
     await tx.insert(orderEvents).values({ orderId, status: "PLACED", at: now });

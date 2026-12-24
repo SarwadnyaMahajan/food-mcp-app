@@ -21,7 +21,10 @@ export const profiles = pgTable(
     diet: text("diet", { enum: ["veg", "jain", "eggetarian", "nonveg"] }).notNull(),
     allergens: text("allergens").array().notNull(),
     city: text("city").notNull(),
+    /** Shown only to the user in our own app. */
     address: text("address").notNull(),
+    /** A short name such as "Home". The only part of the address a tool may return. */
+    addressLabel: text("address_label").notNull().default(""),
     lat: doublePrecision("lat").notNull(),
     lng: doublePrecision("lng").notNull(),
     budget: integer("budget").notNull(),
@@ -31,6 +34,52 @@ export const profiles = pgTable(
     check("profiles_budget_check", sql`${t.budget} >= 0`),
   ],
 );
+
+/** The next three tables belong to Better Auth. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    /** A scrypt hash, never the password. */
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("accounts_user_idx").on(t.userId)],
+);
+
+export const verifications = pgTable("verifications", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Only a SHA-256 hash is stored, so a leaked table does not leak usable tokens. */
 export const mcpTokens = pgTable(
@@ -149,7 +198,9 @@ export const cartItems = pgTable(
 export type Snapshot = {
   restaurantId: string;
   restaurantName: string;
+  /** Full address, kept only to notice a change between preview and order. */
   address: string;
+  addressLabel: string;
   etaMinutes: number;
   items: { dishId: string; name: string; unitPrice: number; quantity: number }[];
 };
@@ -225,4 +276,34 @@ export const auditLog = pgTable(
     at: createdAt(),
   },
   (t) => [index("audit_log_user_idx").on(t.userId)],
+);
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Structured memory. Its shape is `ChatState` in src/agent/state.ts. */
+    state: jsonb("state").notNull(),
+    /** Set while a message is being answered, so two tabs cannot answer at once. */
+    busyUntil: timestamp("busy_until", { withTimezone: true }),
+    lastActiveAt: timestamp("last_active_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("conversations_user_idx").on(t.userId, t.lastActiveAt)],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    conversationId: text("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    /** Always the masked form. */
+    text: text("text").notNull(),
+    /** Set on user messages. Stops a double send from being answered twice. */
+    clientMessageId: text("client_message_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("messages_client_id_unique").on(t.conversationId, t.clientMessageId)],
 );

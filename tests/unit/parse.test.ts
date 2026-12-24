@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { checkModelText } from "@/agent/genie";
+import { extractLimits, parseCommand, parseFoodRequest } from "@/agent/parse";
+import { mergeLimits } from "@/agent/state";
+import { maskPii } from "@/privacy/mask";
+
+describe("yes is strict, because it places orders", () => {
+  it.each(["yes", "Yes!", "yes please", "ok", "haan", "haan ji", "place the order", "go ahead", "confirm", "kar do", "order it"])("%s", (t) => expect(parseCommand(t)).toEqual({ kind: "yes" }));
+  it.each(["yes but make it two", "yes or no?", "not ok", "is it ok for diabetics", "yesterday", "ok what about dessert", "should I confirm", "yes, remove the dosa", "don't place the order", "I said yes to my boss"])(
+    "not a yes: %s", (t) => expect(parseCommand(t)?.kind).not.toBe("yes"));
+});
+
+describe("commands", () => {
+  it.each([
+    ["no", { kind: "no" }], ["make it two", { kind: "quantity", quantity: 2 }], ["make it 3 please", { kind: "quantity", quantity: 3 }],
+    ["isko do kar do", { kind: "quantity", quantity: 2 }], ["one more", { kind: "more", quantity: 1 }], ["the second one", { kind: "pick", index: 2 }],
+    ["option 3", { kind: "pick", index: 3 }], ["where is my order?", { kind: "track" }], ["cancel my order", { kind: "cancel_order" }],
+    ["swap the paneer for something less spicy", { kind: "swap", target: "paneer", by: "less_spicy" }], ["something cheaper", { kind: "swap", by: "cheaper" }],
+    ["remove the dosa", { kind: "remove", target: "dosa" }], ["show my cart", { kind: "view_cart" }], ["something else", { kind: "another" }],
+  ])("%s", (t, expected) => expect(parseCommand(t)).toMatchObject(expected));
+  it.each(["chicken biryani for two", "something spicy", "order one masala dosa", "a dessert under 150"])("not a command: %s", (t) => expect(parseCommand(t)).toBeNull());
+});
+
+describe("limits", () => {
+  it.each([
+    ["under 300", { maxTotal: 300 }], ["within ₹1,200", { maxTotal: 1200 }], ["200 rupees ke andar", { maxTotal: 200 }], ["300 se kam", { maxTotal: 300 }],
+    ["in 30 minutes", { maxEta: 30 }], ["within 30 mins under 300", { maxEta: 30, maxTotal: 300 }], ["in half an hour", { maxEta: 30 }],
+    ["very spicy", { minSpice: 4 }], ["not too spicy", { maxSpice: 2 }], ["no nuts", { excludeAllergens: ["peanut", "tree_nut"] }],
+    ["I'm allergic to milk and eggs", { excludeAllergens: ["dairy", "egg"] }], ["sesame allergy", { excludeAllergens: ["sesame"] }],
+    ["i am vegan", { vegOnly: true, excludeAllergens: ["dairy", "egg"] }], ["i am not allergic to soy", {}], ["biryani without onion", {}],
+  ])("%s", (t, limits) => expect(extractLimits(t).limits).toEqual(limits));
+  it("reads quantities but not prices or shop numbers", () => {
+    expect(extractLimits("10 paneer biryanis").quantity).toBe(10);
+    expect(extractLimits("biryani for two").quantity).toBe(2);
+    expect(extractLimits("dosa under 300").quantity).toBeUndefined();
+    expect(parseFoodRequest(extractLimits("order from Spice House 7, whatever they recommend").rest).restaurant).toBe("spice house 7");
+  });
+  it("lets chat tighten allergies but never loosen them", () => {
+    expect(mergeLimits({ maxTotal: 300, jain: true, excludeAllergens: ["soy"] }, { maxTotal: 500, excludeAllergens: ["egg"] })).toEqual({ maxTotal: 500, jain: true, excludeAllergens: ["soy", "egg"] });
+    expect(mergeLimits({ minSpice: 3 }, { maxSpice: 2 })).toEqual({ maxSpice: 2 });
+  });
+});
+
+describe("model text", () => {
+  const ok = new Set([272]);
+  it("drops false claims about orders and prices nobody quoted", () => {
+    expect(checkModelText("The Dosa is ₹272. I have placed your order!", ok)).toBe("The Dosa is ₹272.");
+    expect(checkModelText("Your order is confirmed.", ok)).toBe("");
+    expect(checkModelText("Try the biryani for Rs. 99. It is lovely.", ok)).toBe("It is lovely.");
+    expect(checkModelText("It costs 99 rupees only. Want it?", ok)).toBe("Want it?");
+    expect(checkModelText("Shall I get it ordered?", ok)).toBe("Shall I get it ordered?");
+  });
+  it("keeps decimals and removes markdown", () => expect(checkModelText("**Dosa** is rated 4.7 stars. Want it?", ok)).toBe("Dosa is rated 4.7 stars. Want it?"));
+});
+
+it("stays fast on hostile input", () => {
+  for (const s of ["a ", "no a and ", "1 ", "9 ", "swap a ", "allergic to a, ", "from a ", "flat 1 , a ", "a@", "a.", "1 a b ", "make a ", "tree ", "₹1,"]) {
+    const long = s.repeat(500).slice(0, 500);
+    const start = performance.now();
+    parseCommand(long);
+    parseFoodRequest(extractLimits(long).rest);
+    maskPii(long);
+    checkModelText(long, new Set());
+    expect(performance.now() - start, s).toBeLessThan(100);
+  }
+});

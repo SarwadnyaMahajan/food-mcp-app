@@ -1,0 +1,165 @@
+import { MAX_QUANTITY } from "@/core/constants";
+import { isKnownAllergen } from "@/core/policy";
+import { normaliseAllergens } from "@/core/profile";
+import type { Limits } from "./state";
+
+/** Reads simple messages in code, so most turns need no LLM call. English and common Hinglish. */
+
+const NUMBER_WORDS: Record<string, number> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, dozen: 12, couple: 2,
+  ek: 1, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5,
+};
+const NUMBER = "\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|ek|teen|chaa?r|paa?nch";
+const toNumber = (s: string): number => NUMBER_WORDS[s] ?? Number(s);
+const ORDINALS: Record<string, number> = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, fifth: 5, "5th": 5, sixth: 6, "6th": 6, last: -1, pehla: 1, pehli: 1, dusra: 2, dusri: 2, teesra: 3, teesri: 3 };
+
+export type Command =
+  | { kind: "yes" } | { kind: "no" } | { kind: "track" } | { kind: "cancel_order" } | { kind: "view_cart" } | { kind: "clear_cart" }
+  | { kind: "preview" } | { kind: "greeting" } | { kind: "another" }
+  | { kind: "pick"; index: number } | { kind: "quantity"; quantity: number; target?: string } | { kind: "more"; quantity: number }
+  | { kind: "remove"; target?: string } | { kind: "swap"; target?: string; by: "less_spicy" | "spicier" | "cheaper" };
+
+const YES = /^(yes|yess+|y|yeah|yep|yup|ok|okay|sure|confirm(ed)?|correct|go ahead|do it|(yes |ok |okay )?(please )?(place|confirm) (it|the order|my order|this order|order)|order it|haan?( ?ji)?|ji haan?|theek hai|thik hai|kar do|order kar do|mangwa do)( please| bhai| do it| go ahead)?$/;
+const NO = /^(no|nope|nah|nahi|nahin|not now|not yet|don'?t( order)?( it)?|stop|wait|mat karo|rehne do|no thanks?( you)?|never ?mind)$/;
+
+export const tidy = (text: string): string =>
+  text.toLowerCase().replace(/[’`]/g, "'").replace(/[!?.,;:]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+
+export function parseCommand(raw: string): Command | null {
+  const t = tidy(raw);
+  if (YES.test(t)) return { kind: "yes" };
+  if (NO.test(t)) return { kind: "no" };
+  if (/^(hi+|hello|hey|namaste|help|what can you do|good (morning|afternoon|evening))( there| genie)*$/.test(t)) return { kind: "greeting" };
+  if (/^(cancel|cancel it|cancel (my|the|this) (last )?order|(my |the )?order cancel( kar do| karo)?|please cancel (my|the) order)$/.test(t)) return { kind: "cancel_order" };
+  if (/^(please )?(track( (it|my order|the order|order))?|where('s| is) (my|the) (order|food)( now)?|(what('s| is) the )?(order )?status( of my order)?|(mera )?(order|khana) (kahan|kaha) hai)$/.test(t)) return { kind: "track" };
+  if (/^((show|view|see|check|open|what('s| is) in) )?(me )?(my |the )?cart( please)?$/.test(t)) return { kind: "view_cart" };
+  if (/^(empty|clear) (my |the )?cart$/.test(t)) return { kind: "clear_cart" };
+  if (/^(checkout|check out|preview( order)?|order now|that'?s (all|it)|i'?m done|done)$/.test(t)) return { kind: "preview" };
+  if (/^(show me )?(something else|another( one)?|a different one|other options?|more options?|kuch aur( dikhao)?)( please)?$/.test(t)) return { kind: "another" };
+
+  const pick = t.match(/^(?:i(?:'ll| will)? (?:take|want|have) |give me |add |order )?(?:the )?(\w+)(?: (?:one|option|wala|wali))?(?: please)?$/);
+  if (pick && Object.hasOwn(ORDINALS, pick[1]!)) return { kind: "pick", index: ORDINALS[pick[1]!]! };
+  const option = t.match(/^(?:i(?:'ll| will)? take |add )?(?:option|number|no|#) ?#?(\d)(?: please)?$/) ?? t.match(/^(\d)$/);
+  if (option) return { kind: "pick", index: Number(option[1]) };
+
+  const more = t.match(new RegExp(`^(?:add )?(${NUMBER}) more(?: of (?:it|them|those|that))?(?: please)?$`)) ?? t.match(/^(ek) aur$/);
+  if (more) return { kind: "more", quantity: toNumber(more[1]!) };
+  if (/^(double it|make it double)$/.test(t)) return { kind: "quantity", quantity: 2 };
+  const quantity =
+    t.match(new RegExp(`^(?:please |actually )?(?:make|change) (?:it|that|them|this|the (.+?)|(.+?))(?: to)? (${NUMBER})(?: plates?| portions?)?(?: please)?$`)) ??
+    t.match(new RegExp(`^(?:i(?:'d)? (?:want|need|like) |only |just )?()()(${NUMBER}) (?:of (?:it|them|those|these)|plates?|portions?|chahiye)(?: please)?$`)) ??
+    t.match(/^(?:isko|ise|inko)()() (ek|do|teen|chaa?r|paa?nch|\d+) (?:kar|bana) do$/);
+  if (quantity) {
+    const word = quantity[3]!;
+    return { kind: "quantity", quantity: word === "do" ? 2 : toNumber(word), target: quantity[1] || quantity[2] || undefined };
+  }
+
+  const by = /\b(less spicy|milder|not so spicy|kam teekha)\b/.test(t) ? "less_spicy" : /\b(spicier|more spicy|zyada teekha)\b/.test(t) ? "spicier" : /\b(cheaper|less expensive|sasta)\b/.test(t) ? "cheaper" : null;
+  if (by) {
+    const swap = t.match(/^(?:please |can you )?(?:swap|replace|change|switch|exchange) (?:out )?(?:the |my |that |this )?(.+?) (?:for|with|to|by) /);
+    if (swap) return { kind: "swap", by, target: /^(it|that|this)$/.test(swap[1]!) ? undefined : swap[1] };
+    if (t.split(" ").length <= 5) return { kind: "swap", by };
+  }
+  const remove = t.match(/^(?:please )?(?:remove|delete|drop|take out|hata do) (?:the |my )?(.+?)(?: from (?:my |the )?cart)?(?: please)?$/) ?? t.match(/^(?:the )?(.+?) hata do$/);
+  if (remove) return { kind: "remove", target: /^(it|that|this)$/.test(remove[1]!) ? undefined : remove[1] };
+  return null;
+}
+
+const FOOD_WORD = "(?!min|hour|hr|rs\\b|rupee|people|person|star|k\\b)[a-z]{3,}";
+
+/** Removes each phrase it understands and returns what is left, so the rest can be searched for. */
+export function extractLimits(raw: string): { limits: Limits; quantity?: number; rest: string } {
+  let t = ` ${raw.toLowerCase().replace(/[’`]/g, "'").replace(/,(?=\d{3}\b)/g, "").replace(/[!?.,;:]+(?=\s|$)/g, " ")} `;
+  const limits: Limits = {};
+  const allergens = new Set<string>();
+  const take = (re: RegExp, use: (m: RegExpMatchArray) => boolean | void) => {
+    t = t.replace(re, (...args) => {
+      const m = args.slice(0, args.findIndex((a) => typeof a === "number")) as unknown as RegExpMatchArray;
+      return use(m) === false ? m[0]! : " ";
+    });
+  };
+
+  take(/\b(?:(?:that )?(?:arrives?|delivered|reach(?:es)?|ready|comes?)(?: here)? )?(?:in|within|under|by|max)?\s*(\d{1,3})\s*(?:-\s*)?(minutes?|mins?|hours?|hrs?)\b(?: me[in]?\b)?/g, (m) => {
+    limits.maxEta = Number(m[1]) * (m[2]!.startsWith("h") ? 60 : 1);
+  });
+  take(/\b(?:in |within )?half an hour\b/g, () => void (limits.maxEta = 30));
+  take(/\b(?:in |within )an hour\b/g, () => void (limits.maxEta = 60));
+
+  const money = (m: RegExpMatchArray) => {
+    const n = Number(m[1]);
+    if (n < 20) return false;
+    limits.maxTotal = n;
+  };
+  take(/\b(?:under|below|less than|maximum|max|up ?to|within|not more than|no more than|at most|budget(?: of| is)?|for)\s*(?:₹|rs\.?|inr)\s*(\d{2,6})\b(?:\s*(?:rupees|rs|bucks))?/g, money);
+  take(/\b(?:under|below|less than|maximum|max|up ?to|within|not more than|no more than|at most|budget(?: of| is)?)\s*(\d{2,6})\b(?:\s*(?:rupees|rs|bucks))?/g, money);
+  take(/(?:₹|\brs\.?)?\s*(\d{2,6})\s*(?:rupees |rs |rupaye )?(?:se kam|ke andar|ke under|tak)\b(?: ka| ki| me| mein)?/g, money);
+  take(/(?:₹|\brs\.?|\binr)\s*(\d{2,6})\b/g, money);
+  take(/\b(\d{2,6})\s*(?:rupees|rupaye|bucks)\b/g, money);
+
+  take(/\b(?:not (?:too |very |so )?(?:spicy|teekha)|less spicy|mild(?:er)?|no spice|kam (?:spicy|teekha|mirchi))\b/g, () => void (limits.maxSpice = 2));
+  take(/\b(?:very|extra|really|super|bahut) (?:spicy|teekha|hot)\b/g, () => void (limits.minSpice = 4));
+  take(/\b(?:spicy|teekha|chatpata)\b/g, () => void (limits.minSpice = 3));
+
+  take(/\bnot allergic to [a-z ]+/g, () => {});
+  const known = (words: string, keepUnknown: boolean): boolean => {
+    const list = words.split(/\s*(?:,|\band\b|\bor\b|&|\/)\s*/).map((w) => w.trim()).filter(Boolean);
+    const found = normaliseAllergens(list);
+    if (!keepUnknown && !found.every(isKnownAllergen)) return false;
+    for (const a of found) allergens.add(a);
+    return found.length > 0;
+  };
+  // A stated allergy counts even when we have no data on it: the policy engine then blocks what it cannot verify.
+  take(/\b(?:i(?:'m| am| have)?(?: an?)? )?(?:allerg(?:ic|y) (?:to|from)|can(?:'t|not) (?:eat|have)|intolerant to)\s+((?:tree )?[a-z]+(?:(?: and | or |, ?| & )(?:tree )?[a-z]+)*)/g, (m) => known(m[1]!, true));
+  take(/\b((?:tree )?[a-z]+)[ -](?:allergy|allergies|intolerance|intolerant)\b/g, (m) => known(m[1]!, true));
+  take(/\b((?:tree )?[a-z]+)[ -]free\b/g, (m) => known(m[1]!, false));
+  take(/\b(?:no|without|avoid|bina)\s+((?:tree )?[a-z]+(?:(?: and | or | & )(?:tree )?[a-z]+)*)/g, (m) => known(m[1]!, false));
+
+  take(/\b(?:i(?:'m| am) )?(?:a )?(?:pure )?vegan\b/g, () => {
+    limits.vegOnly = true;
+    for (const a of ["dairy", "egg"]) allergens.add(a);
+  });
+  take(/\b(?:i(?:'m| am) )?(?:a )?jain(?: food)?\b/g, () => void (limits.jain = true));
+  take(/\b(?:i(?:'m| am) )(?:a )?(?:pure )?(?:veg|vegetarian)\b|\b(?:pure |a )?vegetarian\b/g, () => void (limits.vegOnly = true));
+  if (allergens.size) limits.excludeAllergens = [...allergens].sort();
+
+  let quantity: number | undefined;
+  const count = (n: number) => {
+    if (!Number.isInteger(n) || n < 1 || n > MAX_QUANTITY) return false;
+    quantity ??= n;
+  };
+  take(new RegExp(`\\bfor (${NUMBER})(?: people| persons?| of us| friends)?\\b`, "g"), (m) => count(toNumber(m[1]!)));
+  take(new RegExp(`\\b(${NUMBER})\\s*(?:x|plates? of|portions? of|orders? of)?\\s+(?=${FOOD_WORD})`, "g"), (m) => (/house|junction|hub|corner/.test(t.slice(Math.max(0, t.indexOf(m[0]!) - 12), t.indexOf(m[0]!))) ? false : count(toNumber(m[1]!))));
+
+  return { limits, quantity, rest: t.replace(/\s+/g, " ").trim() };
+}
+
+const CUISINES: [RegExp, string][] = [
+  [/\bsouth indian\b/, "South Indian"], [/\bnorth indian\b/, "North Indian"], [/\b(?:indo[ -])?chinese\b/, "Chinese"],
+  [/\bstreet food\b/, "Street Food"], [/\bsea ?food\b/, "Seafood"], [/\bhealthy\b/, "Healthy"],
+];
+
+/** Words that say when, who or how to order, but not what. */
+const FILLER = new Set(
+  "order get give me us i i'm im am want need would like love have some something anything someone nice good tasty yummy great food khana khaana meal lunch dinner supper tonight today now please pls can could you your we my our for the a an of to from in at on and or with that this it is are be do kuch chahiye mujhe mangwa mangao dikhao bhai yaar ka ki ke hai office home party friends family people persons everyone hungry feel feeling craving quick quickly fast urgent asap whatever they recommend recommended best top popular show find suggest suggestion recommend search looking look options option what which any available really very just also actually maybe let's lets try place whole total order's deliver delivered delivery arrives than less more around about near nearby me. by near".split(" "),
+);
+
+export type FoodRequest = { subject: string; cuisine?: string; restaurant?: string; browsing: boolean };
+
+export function parseFoodRequest(rest: string): FoodRequest {
+  let t = ` ${rest} `;
+  const browsing = /\b(show|find|suggest|recommendations?|options?|what|which|any|list|browse|search|dikhao|menu)\b/.test(t);
+  const restaurant = t.match(/\bfrom (?:the )?([a-z][a-z' ]*? \d{1,3})\b/)?.[1];
+  if (restaurant) t = t.replace(restaurant, " ");
+  let cuisine: string | undefined;
+  for (const [re, name] of CUISINES) {
+    if (re.test(t)) {
+      cuisine = name;
+      t = t.replace(re, " ");
+      break;
+    }
+  }
+  const words = t.match(/[\p{L}\p{N}'-]+/gu) ?? [];
+  // "without onion" stays whole, so the search can say it could not check for onion.
+  const subject = words.filter((w) => !FILLER.has(w)).join(" ");
+  return { subject, cuisine, restaurant, browsing };
+}
