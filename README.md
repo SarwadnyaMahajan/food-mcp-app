@@ -6,7 +6,7 @@ Food ordering that works in our own chat and in any MCP assistant. The AI sugges
 
 ## Run it locally
 
-Needs Node 22 or newer. Everything installs inside this folder. No accounts or keys are needed: without `DATABASE_URL`, the app uses an embedded Postgres in `.local/`.
+Needs Node 22 or newer. Everything installs inside this folder. No accounts or keys are needed: without `DATABASE_URL`, the app uses an embedded Postgres in `.local/`. To use Neon instead, copy `.env.example` to `.env` and set it.
 
 ```bash
 npm ci

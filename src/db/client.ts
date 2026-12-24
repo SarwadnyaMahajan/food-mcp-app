@@ -12,7 +12,9 @@ export type Connection = { db: Db; migrate: () => Promise<void>; close: () => Pr
 async function connectPostgres(url: string): Promise<Connection> {
   const { Pool } = await import("pg");
   const { drizzle } = await import("drizzle-orm/node-postgres");
-  const pool = new Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 5_000, statement_timeout: 10_000 });
+  // Always verify the server certificate, whatever a future driver version makes "require" mean.
+  const strictUrl = url.replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, "$1verify-full");
+  const pool = new Pool({ connectionString: strictUrl, max: 5, connectionTimeoutMillis: 5_000, statement_timeout: 10_000 });
   // An idle connection dropping (Neon going to sleep) must not crash the process.
   pool.on("error", (err) => console.error("idle database connection error:", err.message));
   const db = drizzle(pool, { schema });

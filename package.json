@@ -16,8 +16,8 @@
     "test:watch": "node scripts/vitest.mjs",
     "check": "npm run typecheck && npm run lint && npm run test",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx --env-file-if-exists=.env.local src/db/migrate.ts",
-    "db:seed": "tsx --env-file-if-exists=.env.local src/db/seed.ts"
+    "db:migrate": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/migrate.ts",
+    "db:seed": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/seed.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.4",
