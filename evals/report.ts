@@ -18,10 +18,11 @@ const RUNS: [string, string][] = [
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const percentile = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.max(0, Math.ceil((p / 100) * xs.length) - 1)];
 const seconds = (ms: number | undefined) => (ms === undefined ? "none" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
-const both = (xs: number[]) => (xs.length ? `${seconds(percentile(xs, 50))} / ${seconds(percentile(xs, 95))}` : "none");
+const both = (xs: number[]) => (xs.length ? `${seconds(percentile(xs, 50))} / ${seconds(percentile(xs, 95))}` : "AI not needed");
 
 function costPerCase(run: RunFile): string {
   const price = run.model ? LIST_PRICE[run.model] : undefined;
+  if (!run.results.some((r) => r.modelCalls)) return "₹0";
   if (!price) return run.model ? "no list price saved" : "₹0";
   const dollars = (sum(run.results.map((r) => r.inputTokens)) * price[0] + sum(run.results.map((r) => r.outputTokens)) * price[1]) / 1e6;
   return `₹${((dollars * RUPEES_PER_DOLLAR) / run.results.length).toFixed(3)}`;

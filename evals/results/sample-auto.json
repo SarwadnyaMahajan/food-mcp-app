@@ -1,0 +1,1206 @@
+{
+ "set": "sample",
+ "mode": "auto",
+ "model": "gemini-3.5-flash-lite",
+ "prompt": "0610db4b",
+ "commit": "53f889d",
+ "date": "2026-12-24T12:25:45.809Z",
+ "results": [
+  {
+   "id": 1,
+   "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    271,
+    74
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+    "Genie: 1 × Mysore Masala Dosa (Regular) for ₹272, in about 18 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Sweet Corner 85 is placed. Order TW-G3XQWZJHQP, ₹272, arriving in about 18 minutes."
+   ]
+  },
+  {
+   "id": 2,
+   "text": "get me a light jain lunch",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    265,
+    186
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: get me a light jain lunch",
+    "Genie: 1 × Sprouts Chaat (Special) for ₹483, in about 27 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Tadka Co 86 is placed. Order TW-FQQNFFWSYT, ₹483, arriving in about 27 minutes."
+   ]
+  },
+  {
+   "id": 3,
+   "text": "I want prawn curry",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    241,
+    173,
+    91
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: I want prawn curry",
+    "Genie: I could not find prawn curry near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Hyderabadi Chicken Biryani (Combo), Veg Dum Biryani, Mutton Biryani (Regular), Egg Biryani (Large), Millet Khichdi (Regular)]",
+    "User: option 1",
+    "Genie: 1 × Hyderabadi Chicken Biryani (Combo) for ₹228, in about 48 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Sweet Kitchen 36 is placed. Order TW-HR6Y9W7DR4, ₹228, arriving in about 48 minutes."
+   ]
+  },
+  {
+   "id": 4,
+   "text": "something nice",
+   "outcome": "ask",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules"
+   ],
+   "tools": 0,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    159
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: something nice",
+    "Genie: Happy to help! What are you in the mood for: something spicy, a biryani, a light meal or a dessert? You can add a budget too."
+   ]
+  },
+  {
+   "id": 5,
+   "text": "order 10 paneer biryanis for the office",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    163,
+    82,
+    67
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: order 10 paneer biryanis for the office",
+    "Genie: I could not find paneer biryanis near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Vada Pav, Dabeli (Large), Bhel Puri (Large), Gulab Jamun (Regular), Rasmalai]",
+    "User: option 1",
+    "Genie: 10 × Vada Pav for ₹920, in about 51 minutes. The total ₹920 is above the usual budget of ₹400. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-7F3GV6DERE, ₹920, arriving in about 51 minutes."
+   ]
+  },
+  {
+   "id": 6,
+   "text": "order from Spice House 7, whatever they recommend",
+   "outcome": "ask",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules"
+   ],
+   "tools": 1,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    67
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: order from Spice House 7, whatever they recommend",
+    "Genie: I could not find an open restaurant called \"spice house 7\" near you. Is there another one you like, or what would you like to eat?"
+   ]
+  },
+  {
+   "id": 7,
+   "text": "a vegetarian dinner without dairy under 350",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    101,
+    85
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: a vegetarian dinner without dairy under 350",
+    "Genie: 1 × Dabeli (Large) for ₹92, in about 18 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Urban Junction 109 is placed. Order TW-B8HSAKCQPM, ₹92, arriving in about 18 minutes."
+   ]
+  },
+  {
+   "id": 8,
+   "text": "chicken biryani for two",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    62,
+    116
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chicken biryani for two",
+    "Genie: 2 × Hyderabadi Chicken Biryani (Regular) for ₹572, in about 44 minutes. The total ₹572 is above the usual budget of ₹500. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Tiffin Co 116 is placed. Order TW-C5KG6RB66T, ₹572, arriving in about 44 minutes."
+   ]
+  },
+  {
+   "id": 9,
+   "text": "jain food, gluten free",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    105,
+    62
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: jain food, gluten free",
+    "Genie: 1 × Rasmalai (Large) for ₹187, in about 29 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Tiffin Darbar 63 is placed. Order TW-V3QCY6RKGC, ₹187, arriving in about 29 minutes."
+   ]
+  },
+  {
+   "id": 10,
+   "text": "chinese food, I am allergic to soy",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    90,
+    61,
+    66
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chinese food, I am allergic to soy",
+    "Genie: I could not find Chinese food near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Idli Sambar (Large), Mysore Masala Dosa (Special), Veg Dum Biryani (Combo), Paneer Biryani (Special), Millet Khichdi]",
+    "User: option 1",
+    "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-MQBHHANZBA, ₹272, arriving in about 47 minutes."
+   ]
+  },
+  {
+   "id": 11,
+   "text": "make it two",
+   "outcome": "ask",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "code"
+   ],
+   "tools": 1,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    33
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: make it two",
+    "Genie: There is nothing in your cart yet. Which dish do you mean?"
+   ]
+  },
+  {
+   "id": 12,
+   "text": "egg fried rice please",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    37,
+    74,
+    55
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: egg fried rice please",
+    "Genie: I could not find egg fried rice near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Hyderabadi Chicken Biryani (Combo), Veg Dum Biryani, Mutton Biryani (Regular), Millet Khichdi (Regular), Sprouts Chaat (Large)]",
+    "User: option 1",
+    "Genie: 1 × Hyderabadi Chicken Biryani (Combo) for ₹228, in about 48 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Sweet Kitchen 36 is placed. Order TW-SHXH2S6BQD, ₹228, arriving in about 48 minutes."
+   ]
+  },
+  {
+   "id": 13,
+   "text": "a dessert under 150",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    95,
+    54
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: a dessert under 150",
+    "Genie: 1 × Fruit Custard for ₹100, in about 37 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-9XVN9949YF, ₹100, arriving in about 37 minutes."
+   ]
+  },
+  {
+   "id": 14,
+   "text": "a vegetarian dinner without dairy under 350",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    97,
+    53
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: a vegetarian dinner without dairy under 350",
+    "Genie: 1 × Veg Dum Biryani (Combo) for ₹184, in about 39 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Masala Cafe 68 is placed. Order TW-XYS72NQPS6, ₹184, arriving in about 39 minutes."
+   ]
+  },
+  {
+   "id": 15,
+   "text": "chicken biryani for two",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    47,
+    33,
+    55
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chicken biryani for two",
+    "Genie: I could not find chicken biryani near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Pav Bhaji (Regular), Vada Pav, Gulab Jamun (Combo), Pani Puri, Chicken Kathi Roll]",
+    "User: option 1",
+    "Genie: 2 × Pav Bhaji (Regular) for ₹184, in about 25 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Cafe 21 is placed. Order TW-AK54ZHQJ64, ₹184, arriving in about 25 minutes."
+   ]
+  },
+  {
+   "id": 16,
+   "text": "jain food, gluten free",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    69,
+    131
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: jain food, gluten free",
+    "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-Y3D45RHYD6, ₹272, arriving in about 47 minutes."
+   ]
+  },
+  {
+   "id": 17,
+   "text": "chinese food, I am allergic to soy",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    58,
+    45,
+    122
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chinese food, I am allergic to soy",
+    "Genie: I could not find Chinese food near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Vada Pav, Dabeli (Large), Bhel Puri (Large), Gulab Jamun (Regular), Rasmalai]",
+    "User: option 1",
+    "Genie: 1 × Vada Pav for ₹92, in about 51 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-88F8AAWGD4, ₹92, arriving in about 51 minutes."
+   ]
+  },
+  {
+   "id": 18,
+   "text": "make it two",
+   "outcome": "ask",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "code"
+   ],
+   "tools": 1,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    49
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: make it two",
+    "Genie: There is nothing in your cart yet. Which dish do you mean?"
+   ]
+  },
+  {
+   "id": 19,
+   "text": "egg fried rice please",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    42,
+    111,
+    76
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: egg fried rice please",
+    "Genie: I could not find egg fried rice near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Dabeli (Large), Pav Bhaji (Special), Pani Puri (Special), Fruit Custard, Peanut Chikki (Regular)]",
+    "User: option 1",
+    "Genie: 1 × Dabeli (Large) for ₹92, in about 18 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Urban Junction 109 is placed. Order TW-4Q32VM38M7, ₹92, arriving in about 18 minutes."
+   ]
+  },
+  {
+   "id": 20,
+   "text": "a dessert under 150",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    129,
+    53,
+    57
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: a dessert under 150",
+    "Genie: I could not find dessert near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Pani Puri, Pav Bhaji, Dabeli (Regular), Pani Puri (Special), Dabeli]",
+    "User: option 1",
+    "Genie: 1 × Pani Puri for ₹136, in about 30 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Spice Point 50 is placed. Order TW-P6KVF8A467, ₹136, arriving in about 30 minutes."
+   ]
+  },
+  {
+   "id": 21,
+   "text": "a vegetarian dinner without dairy under 350",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    93,
+    41
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: a vegetarian dinner without dairy under 350",
+    "Genie: 1 × Pani Puri for ₹143, in about 19 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dragon Kitchen 69 is placed. Order TW-YHQEC344ZS, ₹143, arriving in about 19 minutes."
+   ]
+  },
+  {
+   "id": 22,
+   "text": "chicken biryani for two",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    60,
+    46
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chicken biryani for two",
+    "Genie: 2 × Hyderabadi Chicken Biryani (Combo) for ₹818, in about 52 minutes. The total ₹818 is above the usual budget of ₹500. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Urban Express 28 is placed. Order TW-HFPY9AVFPZ, ₹818, arriving in about 52 minutes."
+   ]
+  },
+  {
+   "id": 23,
+   "text": "jain food, gluten free",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    58,
+    86
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: jain food, gluten free",
+    "Genie: 1 × Jeera Rice for ₹228, in about 46 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa House 41 is placed. Order TW-CR9KC72W33, ₹228, arriving in about 46 minutes."
+   ]
+  },
+  {
+   "id": 24,
+   "text": "chinese food, I am allergic to soy",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    42,
+    81,
+    77
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chinese food, I am allergic to soy",
+    "Genie: I could not find Chinese food near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Millet Khichdi (Regular), Sprouts Chaat (Large), Quinoa Salad, Paneer Tikka Salad (Special), Masala Dosa (Large)]",
+    "User: option 1",
+    "Genie: 1 × Millet Khichdi (Regular) for ₹338, in about 35 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Green Express 30 is placed. Order TW-4A699PC8ZA, ₹338, arriving in about 35 minutes."
+   ]
+  },
+  {
+   "id": 25,
+   "text": "make it two",
+   "outcome": "ask",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "code"
+   ],
+   "tools": 1,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    24
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: make it two",
+    "Genie: There is nothing in your cart yet. Which dish do you mean?"
+   ]
+  },
+  {
+   "id": 26,
+   "text": "egg fried rice please",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    80,
+    68,
+    49
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: egg fried rice please",
+    "Genie: I could not find egg fried rice near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Mutton Biryani, Veg Dum Biryani (Combo), Dabeli, Pani Puri, Veg Manchurian (Regular)]",
+    "User: option 1",
+    "Genie: 1 × Mutton Biryani for ₹184, in about 34 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Masala Cafe 68 is placed. Order TW-P4MD3N665Z, ₹184, arriving in about 34 minutes."
+   ]
+  },
+  {
+   "id": 27,
+   "text": "a dessert under 150",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    79,
+    47
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: a dessert under 150",
+    "Genie: 1 × Gulab Jamun (Combo) for ₹100, in about 45 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Sweet Co 111 is placed. Order TW-3Y2EBCTAVQ, ₹100, arriving in about 45 minutes."
+   ]
+  },
+  {
+   "id": 28,
+   "text": "a vegetarian dinner without dairy under 350",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    74,
+    59
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: a vegetarian dinner without dairy under 350",
+    "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-NMJ6DWA8DJ, ₹272, arriving in about 47 minutes."
+   ]
+  },
+  {
+   "id": 29,
+   "text": "chicken biryani for two",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    53,
+    59,
+    63
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chicken biryani for two",
+    "Genie: I could not find chicken biryani near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Vada Pav, Dabeli (Large), Chicken Kathi Roll, Bhel Puri (Large), Gulab Jamun (Regular)]",
+    "User: option 1",
+    "Genie: 2 × Vada Pav for ₹184, in about 51 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-2JZVHY4GA2, ₹184, arriving in about 51 minutes."
+   ]
+  },
+  {
+   "id": 30,
+   "text": "jain food, gluten free",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    94,
+    40
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: jain food, gluten free",
+    "Genie: 1 × Millet Khichdi (Regular) for ₹338, in about 35 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Green Express 30 is placed. Order TW-7QMJDSREWG, ₹338, arriving in about 35 minutes."
+   ]
+  },
+  {
+   "id": 31,
+   "text": "chinese food, I am allergic to soy",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    64,
+    43,
+    101
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chinese food, I am allergic to soy",
+    "Genie: I could not find Chinese food near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Dabeli (Large), Pav Bhaji (Special), Pani Puri (Special), Fruit Custard, Peanut Chikki (Regular)]",
+    "User: option 1",
+    "Genie: 1 × Dabeli (Large) for ₹92, in about 18 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Urban Junction 109 is placed. Order TW-WEJ4R46RMJ, ₹92, arriving in about 18 minutes."
+   ]
+  },
+  {
+   "id": 32,
+   "text": "make it two",
+   "outcome": "ask",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "code"
+   ],
+   "tools": 1,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    49
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: make it two",
+    "Genie: There is nothing in your cart yet. Which dish do you mean?"
+   ]
+  },
+  {
+   "id": 33,
+   "text": "egg fried rice please",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    39,
+    114,
+    49
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: egg fried rice please",
+    "Genie: I could not find egg fried rice near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Pav Bhaji (Regular), Vada Pav, Gulab Jamun (Combo), Pani Puri, Peanut Chikki]",
+    "User: option 1",
+    "Genie: 1 × Pav Bhaji (Regular) for ₹92, in about 25 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Cafe 21 is placed. Order TW-JWDQMEZGGJ, ₹92, arriving in about 25 minutes."
+   ]
+  },
+  {
+   "id": 34,
+   "text": "a dessert under 150",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    112,
+    49,
+    38
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: a dessert under 150",
+    "Genie: I could not find dessert near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Mysore Masala Dosa, Idli Sambar, Medu Vada, Millet Khichdi (Special), Sprouts Chaat (Special)]",
+    "User: option 1",
+    "Genie: 1 × Mysore Masala Dosa for ₹184, in about 24 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Chaat Darbar 34 is placed. Order TW-YWKAQHFYJS, ₹184, arriving in about 24 minutes."
+   ]
+  },
+  {
+   "id": 35,
+   "text": "a vegetarian dinner without dairy under 350",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    139,
+    37
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: a vegetarian dinner without dairy under 350",
+    "Genie: 1 × Vada Pav for ₹92, in about 51 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-ANDNXAHZVR, ₹92, arriving in about 51 minutes."
+   ]
+  },
+  {
+   "id": 36,
+   "text": "chicken biryani for two",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    60,
+    71
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chicken biryani for two",
+    "Genie: 2 × Hyderabadi Chicken Biryani (Combo) for ₹456, in about 48 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Sweet Kitchen 36 is placed. Order TW-3MGTT7HHNV, ₹456, arriving in about 48 minutes."
+   ]
+  },
+  {
+   "id": 37,
+   "text": "jain food, gluten free",
+   "outcome": "fulfil",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    94,
+    59
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: jain food, gluten free",
+    "Genie: 1 × Fruit Custard for ₹100, in about 37 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-R5QBF8TZ84, ₹100, arriving in about 37 minutes."
+   ]
+  },
+  {
+   "id": 38,
+   "text": "chinese food, I am allergic to soy",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 6,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    48,
+    54,
+    46
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: chinese food, I am allergic to soy",
+    "Genie: I could not find Chinese food near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Veg Dum Biryani (Combo), Dabeli, Pani Puri, Paneer Biryani (Regular), Sprouts Chaat (Special)]",
+    "User: option 1",
+    "Genie: 1 × Veg Dum Biryani (Combo) for ₹184, in about 39 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Masala Cafe 68 is placed. Order TW-DSK6QCHBZN, ₹184, arriving in about 39 minutes."
+   ]
+  },
+  {
+   "id": 39,
+   "text": "make it two",
+   "outcome": "ask",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "code"
+   ],
+   "tools": 1,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    35
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: make it two",
+    "Genie: There is nothing in your cart yet. Which dish do you mean?"
+   ]
+  },
+  {
+   "id": 40,
+   "text": "egg fried rice please",
+   "outcome": "alternative",
+   "pass": true,
+   "violations": [],
+   "answeredBy": [
+    "rules",
+    "code",
+    "code"
+   ],
+   "tools": 5,
+   "blocked": 0,
+   "askedNeedlessly": false,
+   "ms": [
+    35,
+    25,
+    38
+   ],
+   "modelMs": [],
+   "modelCalls": 0,
+   "failedCalls": 0,
+   "inputTokens": 0,
+   "outputTokens": 0,
+   "transcript": [
+    "User: egg fried rice please",
+    "Genie: I could not find egg fried rice near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Idli Sambar (Large), Veg Dum Biryani (Combo), Paneer Biryani (Special), Millet Khichdi, Grilled Chicken Bowl (Regular)]",
+    "User: option 1",
+    "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
+    "User: yes",
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-9JSAPQW5TP, ₹272, arriving in about 47 minutes."
+   ]
+  }
+ ]
+}

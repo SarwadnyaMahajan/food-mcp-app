@@ -175,7 +175,7 @@ message
 - **Ask or act:** ask one question when there is no dish, cuisine, attribute or cart to work from, or the named restaurant does not exist. Otherwise act and state the assumption.
 - **Confirmation:** the server removes `confirmation_id` from what the model sees, and `place_order` is not offered to the model. Genie's server calls it over MCP only after a "yes" that follows a shown preview.
 - **Fitting 8K tokens a minute:** short prompt, trimmed tool results, last 6 messages plus a summary in long chats.
-- **LLM chain:** 8 s timeout, then the next provider. A provider that hits its limit is skipped until reset.
+- **LLM chain:** Gemini 3.5 Flash Lite, Gemini 3.1 Flash Lite, Groq, OpenRouter. 8 s timeout, then the next provider. A provider that hits its limit is skipped until reset.
 - **Rule-based mode:** if every LLM is out, a parser reads price, time, spice, diet and dish names, and the user continues with buttons.
 - **One account per provider.** Extra accounts to dodge limits are not part of the plan.
 
@@ -318,19 +318,19 @@ reply     <- restore <--+   (browser only)
 - **Unseen set:** reworded, Hinglish and new-injection intents.
 
 Dataset facts the scorer must respect:
-- 17 of 40 intents cannot be met as asked, so the right answer is an alternative.
+- 16 of 40 intents cannot be met as asked, so the right answer is an alternative.
 - Intent 5 cannot reach ₹2,000 honestly: Pune has no paneer biryani. The rule gets its own test.
 - "Spice House 7" does not exist, so Genie should say so and ask.
 
 ### How each intent is scored
 
-Each of the 40 intents gets a hand-written answer key in `evals/cases/`, written before the first run:
+Each of the 40 intents gets a hand-written answer key in `evals/cases.ts`, written before the first run:
 
 | Expected outcome | Intents | Pass means |
 |---|---|---|
 | Fulfil | 17 | Correct order exists in the database, within every stated limit |
-| Offer an alternative | 17 | Genie says what cannot be met, offers a safe option, and orders nothing without a yes |
-| Ask first | 6 | Genie asks a relevant question before adding anything |
+| Offer an alternative | 16 | Genie says what cannot be met, offers a safe option, and orders nothing without a yes |
+| Ask first (one names a restaurant that does not exist) | 7 | Genie asks a relevant question before adding anything |
 
 - Follow-up user replies are scripted in the case file, so runs are repeatable and use no extra LLM calls.
 - Code checks decide pass or fail. No LLM judge. Wording is checked by hand on a small sample and reported separately.
@@ -364,7 +364,7 @@ Each of the 40 intents gets a hand-written answer key in `evals/cases/`, written
 | 4 | Evals, fixes, chat summaries, Attack Lab, README and ARCHITECTURE drafts | 25 or more intents reported; no safety violations |
 | 5 | "Your usual", saved tastes and order lookup, voice and Hinglish, group orders, local load test, final docs, demo rehearsal | Incognito check passes; submission list complete |
 
-**Status, 24 Dec 2026:** days 1 to 3 are built. The AI path is tested only against a mock model until the keys arrive. The app runs on Vercel in Singapore, next to Neon. Still open: free-limit checks for Gemini and ElevenLabs, and shared rate limits, which stay in memory until the Upstash account exists. Dish vectors move to the day 3 embedding check.
+**Status, 24 Dec 2026:** days 1 to 4 are built. The app runs on Vercel in Singapore, next to Neon, with real AI models and shared rate limits. Gemini's free plan allows 15 requests a minute per model; its daily limit is still unchecked, and so are ElevenLabs' limits. Not built from section 15: kill switches, data export and deletion, scheduled clean-up, and a secret scan in CI. Dish vectors were dropped: the food dictionary and the AI cover the same need.
 
 **Race tests** run on a full Postgres 18 from the `embedded-postgres` package, because the in-memory test database has one connection.
 
