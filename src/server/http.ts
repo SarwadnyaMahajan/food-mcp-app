@@ -1,0 +1,49 @@
+import { randomUUID } from "node:crypto";
+import { DomainError, type ErrorCode } from "@/core/errors";
+
+const STATUS: Record<ErrorCode, number> = {
+  INVALID_INPUT: 400,
+  UNSUPPORTED_CITY: 400,
+  UNAUTHORIZED: 401,
+  RATE_LIMITED: 429,
+  NOT_FOUND: 404,
+};
+
+const MAX_BODY_BYTES = 4_096;
+
+/** Reads a small JSON body and stops as soon as it goes over the limit. */
+export async function readJson(req: Request): Promise<unknown> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (req.body) {
+    for await (const chunk of req.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.byteLength;
+      if (size > MAX_BODY_BYTES) throw new DomainError("INVALID_INPUT", "The request body is too large.");
+      chunks.push(chunk);
+    }
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new DomainError("INVALID_INPUT", "The request body must be valid JSON.");
+  }
+}
+
+export const clientIp = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+
+/** Turns expected failures into clear JSON and hides everything else behind a request id. */
+export async function respond(work: () => Promise<unknown>): Promise<Response> {
+  const requestId = randomUUID();
+  const headers: Record<string, string> = { "x-request-id": requestId, "cache-control": "no-store" };
+  try {
+    return Response.json(await work(), { headers });
+  } catch (err) {
+    if (err instanceof DomainError) {
+      if (err.code === "UNAUTHORIZED") headers["www-authenticate"] = "Bearer";
+      if (err.code === "RATE_LIMITED") headers["retry-after"] = "60";
+      return Response.json({ error: { code: err.code, message: err.message, next_step: err.nextStep } }, { status: STATUS[err.code], headers });
+    }
+    console.error(JSON.stringify({ level: "error", requestId, message: err instanceof Error ? err.message : "unknown" }));
+    return Response.json({ error: { code: "INTERNAL", message: "Something went wrong.", request_id: requestId } }, { status: 500, headers });
+  }
+}

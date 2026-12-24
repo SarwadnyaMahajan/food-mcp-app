@@ -1,0 +1,23 @@
+# dependencies and environments (project-local only)
+node_modules/
+.venv/
+__pycache__/
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# local data and build output
+.local/
+.next/
+out/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+.DS_Store
+.vercel
+
+# hackathon brief, kept out of the public repo
+problem.md

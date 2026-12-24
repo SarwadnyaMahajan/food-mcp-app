@@ -1,0 +1,240 @@
+import { and, arrayOverlaps, asc, desc, eq, gte, ilike, inArray, lte, not, or, sql, type SQL } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { conceptAliases, dishConcepts, dishes, restaurants } from "@/db/schema";
+import { RIDER_KMH } from "./constants";
+import { EARTH_RADIUS_KM, etaMinutes } from "./eta";
+import { isAllowed, isKnownAllergen } from "./policy";
+import { normaliseAllergens, type Profile } from "./profile";
+
+export type SearchFilters = {
+  query?: string;
+  cuisine?: string;
+  vegOnly?: boolean;
+  maxPrice?: number;
+  minRating?: number;
+  maxEtaMinutes?: number;
+  minSpice?: number;
+  maxSpice?: number;
+  excludeAllergens?: string[];
+};
+
+/** Limits we may loosen to find a near miss, in this order. Diet, allergens and closed kitchens are never here. */
+const RELAXABLE = ["max_price", "max_eta_minutes", "min_rating", "spice", "cuisine", "query"] as const;
+type Relaxable = (typeof RELAXABLE)[number];
+
+const DISHES_PER_RESTAURANT = 3;
+const MAX_RESTAURANTS = 10;
+
+const STOP_WORDS = new Set(
+  "a an and any are at am be can dish dishes find food for from get give good have i i'm im in is it kuch khana like me meal my near of on one or order please some something that the to too under want with within you your best nice tasty chahiye mujhe".split(" "),
+);
+const NEGATIONS = new Set(["no", "without", "not", "bina", "except"]);
+
+type ParsedQuery = {
+  groups: string[][];
+  excludedConcepts: string[];
+  excludedAllergens: string[];
+  words: string[];
+  /** Things the user ruled out that our data cannot confirm, such as onion. */
+  unchecked: string[];
+  vegTypes?: ("veg" | "egg" | "nonveg")[];
+  minSpice?: number;
+  maxSpice?: number;
+};
+
+const emptyQuery = (): ParsedQuery => ({ groups: [], excludedConcepts: [], excludedAllergens: [], words: [], unchecked: [] });
+
+/** Turns free text into ontology concepts. The longest phrase wins, so "chicken biryani" is one dish, not two words. */
+export async function parseQuery(db: Db, query: string): Promise<ParsedQuery> {
+  const out = emptyQuery();
+  const text = query.toLowerCase().slice(0, 200).replace(/non[\s-]?veg(etarian)?/g, "nonveg");
+  const tokens = (text.match(/[\p{L}\p{N}'()]+/gu) ?? []).slice(0, 30);
+
+  const phrases = new Set<string>();
+  for (let i = 0; i < tokens.length; i++) for (let n = 1; n <= 4 && i + n <= tokens.length; n++) phrases.add(tokens.slice(i, i + n).join(" "));
+  if (phrases.size === 0) return out;
+
+  const byAlias = new Map<string, string[]>();
+  for (const row of await db.select().from(conceptAliases).where(inArray(conceptAliases.alias, [...phrases]))) {
+    byAlias.set(row.alias, [...(byAlias.get(row.alias) ?? []), row.conceptId]);
+  }
+
+  let negated = false;
+  for (let i = 0; i < tokens.length; ) {
+    const token = tokens[i]!;
+    if (NEGATIONS.has(token)) {
+      negated = true;
+      i++;
+      continue;
+    }
+    let size = Math.min(4, tokens.length - i);
+    while (size > 0 && !byAlias.has(tokens.slice(i, i + size).join(" "))) size--;
+    const ids = size > 0 ? byAlias.get(tokens.slice(i, i + size).join(" "))! : undefined;
+
+    if (negated) {
+      // "no peanuts": exclude the allergen, and the matching food when we know one.
+      // "no paneer" drops paneer dishes, not all dairy. A word we cannot check is reported, never ignored.
+      const singular = token.replace(/s$/, "");
+      const allergens = normaliseAllergens([token]).filter((a) => isKnownAllergen(a) && (!ids || a === singular));
+      negated = !ids && STOP_WORDS.has(token);
+      if (ids) out.excludedConcepts.push(...ids);
+      out.excludedAllergens.push(...allergens);
+      if (token === "spicy" || token === "teekha") out.maxSpice = 2;
+      else if (!ids && !allergens.length && !negated) out.unchecked.push(token);
+    } else if (ids) {
+      out.groups.push(ids);
+    } else if (token === "spicy" || token === "teekha") {
+      out.minSpice = 3;
+    } else if (token === "mild") {
+      out.maxSpice = 2;
+    } else if (token === "veg" || token === "vegetarian") {
+      out.vegTypes = ["veg"];
+    } else if (token === "nonveg") {
+      out.vegTypes = ["nonveg"];
+    } else if (!STOP_WORDS.has(token)) {
+      out.words.push(token);
+    }
+    i += Math.max(1, size);
+  }
+  return out;
+}
+
+const likePattern = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+
+/** Dishes linked to any of these concepts, directly or through is_a / contains. */
+const dishesWithConcepts = (ids: string[]) => sql`${dishes.id} in (
+  with recursive tree(id) as (
+    select unnest(array[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::text[])
+    union
+    select e.from_id from concept_edges e join tree on e.to_id = tree.id where e.relation in ('is_a', 'contains')
+  )
+  select ${dishConcepts.dishId} from ${dishConcepts} join tree on tree.id = ${dishConcepts.conceptId}
+)`;
+
+function etaSql(profile: Profile): SQL<number> {
+  const km = sql`2 * ${EARTH_RADIUS_KM}::float8 * asin(least(1, sqrt(
+    power(sin(radians(${profile.lat}::float8 - ${restaurants.lat}) / 2), 2) +
+    cos(radians(${restaurants.lat})) * cos(radians(${profile.lat}::float8)) *
+    power(sin(radians(${profile.lng}::float8 - ${restaurants.lng}) / 2), 2))))`;
+  return sql<number>`ceil(${dishes.prepMinutes} + ${km} / ${RIDER_KMH}::float8 * 60)::int`;
+}
+
+async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parsed: ParsedQuery, relaxed: ReadonlySet<Relaxable>) {
+  const eta = etaSql(profile);
+  const excluded = [...new Set([...normaliseAllergens(filters.excludeAllergens ?? []), ...parsed.excludedAllergens])];
+  const blocked = [...new Set([...profile.allergens, ...excluded])];
+  const minSpice = filters.minSpice ?? parsed.minSpice;
+  const maxSpice = filters.maxSpice ?? parsed.maxSpice;
+
+  // Safety and location. These conditions are always applied.
+  const where: (SQL | undefined)[] = [eq(restaurants.city, profile.city), eq(restaurants.isOpen, true)];
+  if (profile.diet === "veg" || profile.diet === "jain" || filters.vegOnly) where.push(eq(dishes.vegType, "veg"));
+  if (profile.diet === "jain") where.push(eq(dishes.jainFriendly, true));
+  if (profile.diet === "eggetarian") where.push(inArray(dishes.vegType, ["veg", "egg"]));
+  if (blocked.length) where.push(not(arrayOverlaps(dishes.allergens, blocked)), not(arrayOverlaps(dishes.derivedAllergens, blocked)));
+  if (parsed.excludedConcepts.length) where.push(not(dishesWithConcepts(parsed.excludedConcepts)));
+  if (parsed.vegTypes) where.push(inArray(dishes.vegType, parsed.vegTypes));
+
+  // Preferences. These can be relaxed to find a near miss.
+  if (filters.maxPrice !== undefined && !relaxed.has("max_price")) where.push(lte(dishes.price, filters.maxPrice));
+  if (filters.maxEtaMinutes !== undefined && !relaxed.has("max_eta_minutes")) where.push(lte(eta, filters.maxEtaMinutes));
+  if (filters.minRating !== undefined && !relaxed.has("min_rating")) where.push(gte(dishes.rating, filters.minRating));
+  if (!relaxed.has("spice")) {
+    if (minSpice !== undefined) where.push(gte(dishes.spiceLevel, minSpice));
+    if (maxSpice !== undefined) where.push(lte(dishes.spiceLevel, maxSpice));
+  }
+  if (filters.cuisine && !relaxed.has("cuisine")) where.push(ilike(restaurants.cuisine, likePattern(filters.cuisine.trim().slice(0, 60))));
+  if (!relaxed.has("query")) {
+    for (const ids of parsed.groups) where.push(dishesWithConcepts(ids));
+    for (const word of parsed.words) {
+      const like = likePattern(word);
+      where.push(or(ilike(dishes.name, like), ilike(restaurants.name, like), ilike(restaurants.cuisine, like)));
+    }
+  }
+
+  const order = relaxed.has("max_eta_minutes") && !relaxed.has("max_price") ? "eta" : relaxed.has("max_price") ? "price" : "rating";
+  const orderSql =
+    order === "eta" ? sql`${eta} asc, ${dishes.id}` : order === "price" ? sql`${dishes.price} asc, ${dishes.id}` : sql`${dishes.rating} desc, ${dishes.price} asc, ${dishes.id}`;
+
+  const ranked = db
+    .select({
+      dishId: dishes.id, dishName: sql<string>`${dishes.name}`.as("dish_name"), vegType: dishes.vegType, jainFriendly: dishes.jainFriendly,
+      spiceLevel: dishes.spiceLevel, allergens: dishes.allergens, derivedAllergens: dishes.derivedAllergens,
+      ontologyReviewed: dishes.ontologyReviewed, price: dishes.price, prepMinutes: dishes.prepMinutes,
+      dishRating: sql<number>`${dishes.rating}`.as("dish_rating"),
+      restaurantId: dishes.restaurantId, restaurantName: sql<string>`${restaurants.name}`.as("restaurant_name"), cuisine: restaurants.cuisine,
+      restaurantRating: sql<number>`${restaurants.rating}`.as("restaurant_rating"), openHours: restaurants.openHours,
+      lat: restaurants.lat, lng: restaurants.lng, eta: eta.as("eta"),
+      position: sql<number>`row_number() over (partition by ${dishes.restaurantId} order by ${orderSql})`.as("position"),
+    })
+    .from(dishes)
+    .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
+    .where(and(...where))
+    .as("ranked");
+
+  const sort =
+    order === "eta" ? [asc(ranked.eta)] : order === "price" ? [asc(ranked.price)] : [desc(ranked.dishRating), asc(ranked.price)];
+  const rows = await db
+    .select()
+    .from(ranked)
+    .where(lte(ranked.position, DISHES_PER_RESTAURANT))
+    .orderBy(...sort, asc(ranked.dishId))
+    .limit(MAX_RESTAURANTS * DISHES_PER_RESTAURANT);
+
+  // SQL narrows the rows. The policy engine has the final say.
+  return rows.filter((row) => isAllowed(profile, row, excluded));
+}
+
+export async function searchRestaurants(db: Db, profile: Profile, filters: SearchFilters = {}) {
+  const parsed: ParsedQuery = filters.query
+    ? await parseQuery(db, filters.query)
+    : emptyQuery();
+
+  const active = RELAXABLE.filter((r) => {
+    switch (r) {
+      case "max_price": return filters.maxPrice !== undefined;
+      case "max_eta_minutes": return filters.maxEtaMinutes !== undefined;
+      case "min_rating": return filters.minRating !== undefined;
+      case "spice": return (filters.minSpice ?? filters.maxSpice ?? parsed.minSpice ?? parsed.maxSpice) !== undefined;
+      case "cuisine": return !!filters.cuisine;
+      case "query": return parsed.groups.length + parsed.words.length > 0;
+    }
+  });
+
+  // First as asked, then one limit loosened at a time, then several together.
+  const attempts: Relaxable[][] = [[], ...active.map((r) => [r]), ...active.map((_, i) => active.slice(0, i + 1)).slice(1)];
+  let rows: Awaited<ReturnType<typeof runSearch>> = [];
+  let relaxed: Relaxable[] = [];
+  for (const attempt of attempts) {
+    rows = await runSearch(db, profile, filters, parsed, new Set(attempt));
+    relaxed = attempt;
+    if (rows.length) break;
+  }
+
+  const grouped = new Map<string, { id: string; name: string; cuisine: string; rating: number; open_hours: string; dishes: object[] }>();
+  for (const row of rows) {
+    let restaurant = grouped.get(row.restaurantId);
+    if (!restaurant) {
+      if (grouped.size === MAX_RESTAURANTS) continue;
+      restaurant = { id: row.restaurantId, name: row.restaurantName, cuisine: row.cuisine, rating: row.restaurantRating, open_hours: row.openHours, dishes: [] };
+      grouped.set(row.restaurantId, restaurant);
+    }
+    restaurant.dishes.push({
+      id: row.dishId, name: row.dishName, price: row.price, veg_type: row.vegType, jain_friendly: row.jainFriendly,
+      spice_level: row.spiceLevel, allergens: [...new Set([...row.allergens, ...row.derivedAllergens])], rating: row.dishRating,
+      eta_minutes: etaMinutes([row.prepMinutes], row, profile),
+    });
+  }
+
+  const restaurantsOut = [...grouped.values()];
+  const unknownAllergens = [...profile.allergens, ...normaliseAllergens(filters.excludeAllergens ?? [])].filter((a) => !isKnownAllergen(a));
+  return {
+    city: profile.city,
+    exact_match: restaurantsOut.length > 0 && relaxed.length === 0,
+    /** Which of the caller's limits these results break. Empty when they all hold. */
+    relaxed: restaurantsOut.length ? relaxed : [],
+    /** Tell the user about these: our data cannot confirm them. */
+    could_not_check: [...new Set([...parsed.unchecked, ...unknownAllergens])],
+    restaurants: restaurantsOut,
+  };
+}

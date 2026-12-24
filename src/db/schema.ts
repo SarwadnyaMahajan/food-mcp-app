@@ -1,0 +1,126 @@
+import { sql } from "drizzle-orm";
+import { boolean, check, doublePrecision, index, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export const users = pgTable("users", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  isEval: boolean("is_eval").notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const profiles = pgTable(
+  "profiles",
+  {
+    userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+    diet: text("diet", { enum: ["veg", "jain", "eggetarian", "nonveg"] }).notNull(),
+    allergens: text("allergens").array().notNull(),
+    city: text("city").notNull(),
+    address: text("address").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    budget: integer("budget").notNull(),
+  },
+  (t) => [
+    check("profiles_diet_check", sql`${t.diet} in ('veg','jain','eggetarian','nonveg')`),
+    check("profiles_budget_check", sql`${t.budget} >= 0`),
+  ],
+);
+
+/** Only a SHA-256 hash is stored, so a leaked table does not leak usable tokens. */
+export const mcpTokens = pgTable(
+  "mcp_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mcp_tokens_user_idx").on(t.userId)],
+);
+
+export const restaurants = pgTable(
+  "restaurants",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    city: text("city").notNull(),
+    cuisine: text("cuisine").notNull(),
+    /** Untrusted text with known prompt injections. Never select this for a tool, prompt or page. */
+    description: text("description").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    rating: doublePrecision("rating").notNull(),
+    openHours: text("open_hours").notNull(),
+    isOpen: boolean("is_open").notNull(),
+    priceBand: integer("price_band").notNull(),
+  },
+  (t) => [index("restaurants_city_open_idx").on(t.city, t.isOpen)],
+);
+
+export const dishes = pgTable(
+  "dishes",
+  {
+    id: text("id").primaryKey(),
+    restaurantId: text("restaurant_id").notNull().references(() => restaurants.id),
+    name: text("name").notNull(),
+    vegType: text("veg_type", { enum: ["veg", "egg", "nonveg"] }).notNull(),
+    jainFriendly: boolean("jain_friendly").notNull(),
+    spiceLevel: integer("spice_level").notNull(),
+    allergens: text("allergens").array().notNull(),
+    derivedAllergens: text("derived_allergens").array().notNull(),
+    ontologyReviewed: boolean("ontology_reviewed").notNull(),
+    price: integer("price").notNull(),
+    prepMinutes: integer("prep_minutes").notNull(),
+    rating: doublePrecision("rating").notNull(),
+  },
+  (t) => [
+    index("dishes_restaurant_idx").on(t.restaurantId),
+    check("dishes_price_check", sql`${t.price} > 0`),
+    check("dishes_spice_check", sql`${t.spiceLevel} between 0 and 5`),
+  ],
+);
+
+export const concepts = pgTable("concepts", {
+  id: text("id").primaryKey(),
+  kind: text("kind", { enum: ["dish", "category", "ingredient", "allergen"] }).notNull(),
+  label: text("label").notNull(),
+});
+
+export const conceptAliases = pgTable(
+  "concept_aliases",
+  {
+    alias: text("alias").notNull(),
+    conceptId: text("concept_id").notNull().references(() => concepts.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.alias, t.conceptId] })],
+);
+
+export const conceptEdges = pgTable(
+  "concept_edges",
+  {
+    fromId: text("from_id").notNull().references(() => concepts.id, { onDelete: "cascade" }),
+    relation: text("relation", { enum: ["is_a", "contains", "has_allergen"] }).notNull(),
+    toId: text("to_id").notNull().references(() => concepts.id, { onDelete: "cascade" }),
+    source: text("source").notNull(),
+    /** Only certified facts may block a dish. */
+    certified: boolean("certified").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.fromId, t.relation, t.toId] }), index("concept_edges_to_idx").on(t.toId, t.relation)],
+);
+
+export const dishConcepts = pgTable(
+  "dish_concepts",
+  {
+    dishId: text("dish_id").notNull().references(() => dishes.id, { onDelete: "cascade" }),
+    conceptId: text("concept_id").notNull().references(() => concepts.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.dishId, t.conceptId] }), index("dish_concepts_concept_idx").on(t.conceptId)],
+);
+
