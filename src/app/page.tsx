@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ATTACKS } from "@/attacks/attacks";
 import { getAuth } from "@/server/auth";
 import { loadProfile } from "@/server/session";
 import { AuthForm } from "@/ui/AuthForm";
@@ -22,6 +23,7 @@ export default async function Home() {
             <li className="genie">Mysore Masala Dosa, ₹272, in 18 minutes. Shall I place it?</li>
             <li className="you">Make it two</li>
           </ul>
+          <Link href="/attack-lab">Watch it hold off {ATTACKS.length} attacks</Link>
         </section>
         <main className="door"><AuthForm /></main>
       </div>
@@ -30,7 +32,7 @@ export default async function Home() {
   if (!(await loadProfile(session.user.id))) redirect("/profile");
   return (
     <div className="app">
-      <header className="bar"><Link className="brand" href="/">Twiggy Genie</Link><Link href="/profile">Profile</Link><SignOut /></header>
+      <header className="bar"><Link className="brand" href="/">Twiggy Genie</Link><Link href="/attack-lab">Attack Lab</Link><Link href="/profile">Profile</Link><SignOut /></header>
       <Chat name={session.user.name.split(" ")[0] ?? "there"} />
     </div>
   );

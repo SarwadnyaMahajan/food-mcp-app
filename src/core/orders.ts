@@ -105,6 +105,7 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
     await tx.insert(orders).values({
       id: orderId, userId: caller.userId, confirmationHash: idHash, restaurantId: snapshot.restaurantId, restaurantName: snapshot.restaurantName,
       address: snapshot.addressLabel, total, etaMinutes: snapshot.etaMinutes, status: "PLACED", placedAt: now,
+      diet: me.profile.diet, avoided: [...new Set([...me.profile.allergens, ...cart.excludeAllergens])].sort(),
     });
     await tx.insert(orderItems).values(snapshot.items.map((i) => ({ orderId, dishId: i.dishId, name: i.name, unitPrice: i.unitPrice, quantity: i.quantity })));
     await tx.insert(orderEvents).values({ orderId, status: "PLACED", at: now });

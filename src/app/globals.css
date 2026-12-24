@@ -136,3 +136,25 @@ aside.cart h2 { font-size: 1.375rem; }
   .pair { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* Attack Lab */
+.lab { width: min(100%, 52rem); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; display: grid; gap: 3.5rem; }
+.lab > section { display: grid; gap: 1rem; min-width: 0; }
+.lab h1 { font-size: clamp(2.25rem, 5vw, 3.25rem); }
+.lab h2 { font-size: 1.75rem; }
+.lab > section > p { max-width: 62ch; }
+.lab-run { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.attacks { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.attacks li { display: grid; grid-template-columns: 1fr auto; gap: .125rem 1rem; padding: .875rem 0; border-bottom: 1px solid var(--line); }
+.attacks h3 { font-size: 1.1875rem; }
+.attacks p { grid-column: 1 / -1; max-width: 62ch; }
+.attacks .answer .num { white-space: nowrap; }
+.attacks .answer { overflow-wrap: anywhere; background: var(--leaf-soft); border-radius: 8px; padding: .375rem .75rem; width: fit-content; max-width: 100%; margin-top: .25rem; }
+.verdict { font-weight: 700; }
+.held .verdict { color: var(--leaf); }
+.broken .verdict, .broken .answer { color: var(--chilli); }
+.now .verdict { animation: pulse 1.2s ease-in-out infinite alternate; }
+.audit { max-width: 40rem; }
+.audit td { border-bottom: 1px solid var(--line); padding: .5rem 0; }
+.or { display: grid; gap: .5rem; }
+.welcome .pitch a { color: #fff; font-weight: 600; width: fit-content; }

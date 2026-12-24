@@ -22,6 +22,13 @@
       "when": 1798106010487,
       "tag": "0002_accounts_and_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798114674071,
+      "tag": "0003_audit_and_summaries",
+      "breakpoints": true
     }
   ]
 }

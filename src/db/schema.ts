@@ -236,6 +236,9 @@ export const orders = pgTable(
     etaMinutes: integer("eta_minutes").notNull(),
     status: text("status", { enum: ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] }).notNull(),
     placedAt: timestamp("placed_at", { withTimezone: true }).notNull(),
+    /** The rules this order was placed under, for the safety audit. Empty on orders older than the audit. */
+    diet: text("diet"),
+    avoided: text("avoided").array(),
   },
   (t) => [uniqueIndex("orders_confirmation_unique").on(t.confirmationHash), index("orders_user_placed_idx").on(t.userId, t.placedAt)],
 );
@@ -285,6 +288,10 @@ export const conversations = pgTable(
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     /** Structured memory. Its shape is `ChatState` in src/agent/state.ts. */
     state: jsonb("state").notNull(),
+    /** Older messages in short form, already masked. Background for the model only, never a rule. */
+    summary: text("summary").notNull().default(""),
+    /** The last message id the summary covers. */
+    summaryUpTo: integer("summary_up_to").notNull().default(0),
     /** Set while a message is being answered, so two tabs cannot answer at once. */
     busyUntil: timestamp("busy_until", { withTimezone: true }),
     lastActiveAt: timestamp("last_active_at", { withTimezone: true }).notNull().defaultNow(),

@@ -3,6 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { api } from "./api";
 
+const DEMO_PROFILE = { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500, address: "MG Road" };
+
 export function AuthForm() {
   const [creating, setCreating] = useState(true);
   const [error, setError] = useState("");
@@ -15,6 +17,21 @@ export function AuthForm() {
     setError("");
     try {
       await api(creating ? "/api/auth/sign-up/email" : "/api/auth/sign-in/email", "POST", { email: form.email, password: form.password, ...(creating && { name: form.name }) });
+      window.location.assign("/");
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  /** A real account with a random password, so visitors never share a cart. */
+  async function tryDemo() {
+    setBusy(true);
+    setError("");
+    try {
+      const id = crypto.randomUUID();
+      await api("/api/auth/sign-up/email", "POST", { name: "Guest", email: `guest-${id}@example.com`, password: crypto.randomUUID() });
+      await api("/api/profile", "PUT", DEMO_PROFILE);
       window.location.assign("/");
     } catch (err) {
       setError((err as Error).message);
@@ -36,6 +53,10 @@ export function AuthForm() {
       </label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn main" disabled={busy}>{creating ? "Create account" : "Sign in"}</button>
+      <div className="or">
+        <button type="button" className="btn" disabled={busy} onClick={tryDemo}>Try it without an account</button>
+        <small className="muted">You get a guest profile: vegetarian, no peanuts, in Bengaluru. You can change it.</small>
+      </div>
       <button type="button" className="btn link" onClick={() => { setCreating(!creating); setError(""); }}>
         {creating ? "I already have an account" : "I need an account"}
       </button>
