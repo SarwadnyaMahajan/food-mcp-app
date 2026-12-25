@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkModelText } from "@/agent/genie";
-import { extractLimits, parseCommand, parseFoodRequest } from "@/agent/parse";
+import { extractLimits, parseCommand, parseFoodRequest, splitDishes } from "@/agent/parse";
 import { mergeLimits } from "@/agent/state";
 import { maskPii } from "@/privacy/mask";
 
@@ -73,4 +73,25 @@ it("stays fast on hostile input", () => {
     checkModelText(long, new Set());
     expect(performance.now() - start, s).toBeLessThan(100);
   }
+});
+
+describe("everyday messages found by talking to it", () => {
+  it.each([
+    ["👍", { kind: "yes" }], ["👍🏽 👍🏽", { kind: "yes" }], ["yes 👍", { kind: "yes" }], ["👎", { kind: "no" }], ["nahi yaar", { kind: "no" }], ["🙏", { kind: "thanks" }],
+    ["no 👍", { kind: "no" }], ["????", { kind: "unclear" }], ["🍕", { kind: "unclear" }], ["thank you so much", { kind: "thanks" }], ["ok thanks", { kind: "thanks" }], ["bye", { kind: "bye" }],
+    ["no thanks", { kind: "no" }], ["total?", { kind: "view_cart" }], ["how much is it", { kind: "view_cart" }], ["kitna hua", { kind: "view_cart" }],
+    ["can i get it in 20 minutes", { kind: "eta", within: 20 }], ["will it arrive in an hour", null], ["can you deliver it within 1 hour?", { kind: "eta", within: 60 }], ["how long will it take?", { kind: "eta" }],
+    ["can i get biryani in 20 minutes", null], ["actually 2", { kind: "quantity", quantity: 2 }], ["make it 100", { kind: "quantity", quantity: 100 }], ["make it -2", { kind: "quantity", quantity: -2 }],
+    ["make my budget 500", null], ["extra spicy", { kind: "swap", by: "spicier" }], ["extra spicy biryani", null], ["too expensive", { kind: "swap", by: "cheaper" }], ["it's too spicy", { kind: "swap", by: "less_spicy" }],
+    ["something faster", { kind: "swap", by: "faster" }], ["the cheapest", { kind: "swap", by: "cheaper" }], ["no not this one, show me others", { kind: "others" }], ["i don't like this", { kind: "others" }],
+    ["show me more", { kind: "others" }], ["other options", { kind: "others" }], ["no, something else", { kind: "another" }], ["do you deliver to pune?", { kind: "area", place: "pune" }], ["do you have dosa in pune", null], ["remove everything", { kind: "clear_cart" }], ["order again", { kind: "usual", last: true }],
+  ])("%s", (t, expected) => (expected ? expect(parseCommand(t)).toMatchObject(expected) : expect(parseCommand(t)).toBeNull()));
+  it.each(["-5 pav bhaji", "0 dosa", "100 pav bhaji", "order 75 idli", "biryani for 100 people"])("refuses the amount in: %s", (t) => expect(extractLimits(t)).toMatchObject({ badQuantity: true }));
+  it.each(["chicken 65", "dosa under 300", "order 50 idli", "300 rupees ke andar pizza", "in 90 minutes biryani", "set dosa"])("sees no bad amount in: %s", (t) => expect(extractLimits(t).badQuantity).toBeUndefined());
+  it("does not read a refused amount as an order", () => expect(extractLimits("-5 pav bhaji").quantity).toBeUndefined());
+  it("splits a message into dishes only when there are several", () => {
+    expect(splitDishes("2 masala dosa and 1 idli")).toEqual([{ subject: "masala dosa", quantity: 2 }, { subject: "idli", quantity: 1 }]);
+    expect(splitDishes("dosa aur lassi under 1,200")).toEqual([{ subject: "dosa", quantity: 1 }, { subject: "lassi", quantity: 1 }]);
+    for (const one of ["masala dosa", "dosa, no peanuts and dairy", "something spicy and dosa", "biryani without onion and garlic"]) expect(splitDishes(one)).toBeNull();
+  });
 });

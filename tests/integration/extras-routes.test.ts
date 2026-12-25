@@ -15,6 +15,7 @@ const auth = await import("@/app/api/auth/[...all]/route");
 const profile = await import("@/app/api/profile/route");
 const chat = await import("@/app/api/chat/route");
 const cart = await import("@/app/api/cart/route");
+const chats = await import("@/app/api/chats/route");
 const group = await import("@/app/api/group/route");
 const groupCode = await import("@/app/api/group/[code]/route");
 const account = await import("@/app/api/account/route");
@@ -203,5 +204,39 @@ describe("your data", () => {
     expect(await left(other.id)).toEqual([1, 1, 1, 1, 1, 1, 1]);
     const chats = new Set((await db.select({ id: conversations.id }).from(conversations)).map((c) => c.id));
     expect((await db.select({ c: messages.conversationId }).from(messages)).every((m) => chats.has(m.c))).toBe(true);
+  });
+});
+
+describe("the list of past chats", () => {
+  const list = async (cookie: string) => (await (await chats.GET(req("/api/chats", "GET", undefined, { cookie }))).json()).chats as { id: string; title: string; last: string; at: string }[];
+  const open = (cookie: string, id: string) => chat.GET(req(`/api/chat?id=${encodeURIComponent(id)}`, "GET", undefined, { cookie }));
+
+  it("shows newest first, with the first and the last message, and opens any of them", async () => {
+    const me = await signUp();
+    expect(await list(me.cookie)).toEqual([]);
+    const first = await say(me.cookie, "show me dosa");
+    const second = await say(me.cookie, "hello");
+    expect((await list(me.cookie)).map((c) => c.id)).toEqual([second.id, first.id]);
+    await say(me.cookie, "bye", first.id);
+    expect(await list(me.cookie)).toMatchObject([{ id: first.id, title: "show me dosa", last: expect.stringContaining("Bye!") }, { id: second.id, title: "hello" }]);
+    const old = await (await open(me.cookie, second.id)).json();
+    expect(old).toMatchObject({ conversation_id: second.id, messages: [{ role: "user", text: "hello" }, { role: "assistant" }] });
+    expect(Date.now() - Date.parse(old.messages[0].at)).toBeLessThan(60_000);
+  });
+  it("needs a session, and never shows or opens another person's chat", async () => {
+    const [me, other] = [await signUp(), await signUp()];
+    const mine = await say(me.cookie, "show me dosa");
+    expect((await chats.GET(req("/api/chats"))).status).toBe(401);
+    expect(await list(other.cookie)).toEqual([]);
+    for (const id of [mine.id, "11111111-1111-4111-8111-111111111111", "x' or 1=1 --", ""]) {
+      const res = await open(other.cookie, id);
+      expect(res.status).toBe(404);
+      expect(await res.text()).not.toContain("dosa");
+    }
+  });
+  it("lists only masked text", async () => {
+    const me = await signUp();
+    await say(me.cookie, "call me on 9876543210 about dosa");
+    expect(JSON.stringify(await list(me.cookie))).not.toContain("9876543210");
   });
 });

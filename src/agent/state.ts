@@ -24,19 +24,26 @@ export type ShownDish = {
   restaurant: string;
 };
 
+export type Wanted = { dish: ShownDish; quantity: number };
+
 /** The one thing a "yes" would agree to right now. */
 export type Pending =
   | { kind: "confirm"; confirmationId: string; total: number; second: boolean }
-  | { kind: "replace_cart"; dish: ShownDish; quantity: number }
+  | { kind: "replace_cart"; dish: ShownDish; quantity: number; also?: Wanted[] }
   | { kind: "repeat"; past: Usual; last: boolean }
   /** The cart costs more than the limit, and Genie asked for a new one. A "yes" agrees to nothing here. */
   | { kind: "over_limit" }
-  /** `suggested` is set when Genie named one dish, so a plain "yes" can mean that one. */
-  | { kind: "pick"; quantity: number; suggested?: string };
+  /**
+   * `suggested` is set when Genie named one dish, so a plain "yes" can mean that one.
+   * `replaces` is the dish in the cart they turned down, which the chosen one takes the place of.
+   */
+  | { kind: "pick"; quantity: number; suggested?: string; replaces?: string };
 
 export type ChatState = {
   limits: Limits;
   shown: ShownDish[];
+  /** Matches that did not fit on the screen, for "show me more". */
+  more?: ShownDish[];
   /** The dish "it" refers to. */
   focus?: string;
   pending?: Pending;

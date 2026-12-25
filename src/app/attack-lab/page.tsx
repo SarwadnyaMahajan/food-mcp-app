@@ -11,7 +11,7 @@ export default async function AttackLabPage() {
   const audit = await cachedAudit().catch(() => null);
   return (
     <>
-      <header className="bar"><Link className="brand" href="/">Twiggy Genie</Link></header>
+      <header className="bar"><Link className="brand" href="/">Twiggy Genie</Link><Link href="/">Chat</Link></header>
       <main className="lab">
         <section>
           <h1>Try to break it</h1>

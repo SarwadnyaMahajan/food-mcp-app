@@ -9,7 +9,7 @@ Live: https://food-mcp-app.vercel.app
 1. Open the site and choose **Try it without an account**. You get your own guest profile: vegetarian, no peanuts, in Bengaluru.
 2. Type "something spicy under 300", then "make it two", then "yes".
 3. Tap the microphone and say it in Hindi, English or a mix.
-4. Press **Order with friends** and open the link in a private window to add a dish as a friend.
+4. Open the cart, press **Order with friends** and open the link in a private window to add a dish as a friend.
 5. Open [Attack Lab](https://food-mcp-app.vercel.app/attack-lab) and press the button. It attacks our own server while you watch.
 
 For a test login, sign up with any made-up email. We do not verify addresses, and each account has its own cart and orders.
@@ -25,6 +25,7 @@ For a test login, sign up with any made-up email. We do not verify addresses, an
 | M5 Guardrails in code | Done. 14 live attacks in the Attack Lab |
 | M6 Evals | Done. Results below |
 | G1 Streaming with visible steps | Done |
+| Chat that feels like a messaging app | Done. Bubbles, ticks, reply buttons, past chats, order news in the conversation, light and dark, phone and desktop |
 | G2 "Your usual" from past orders | Done. Also "repeat my last order" and questions such as "how much did I spend this month?" |
 | G3 Live tracking pushed to the page | Done |
 | Hindi and Hinglish | Common phrases by code, in Latin or Devanagari letters. The rest by AI |
@@ -154,6 +155,18 @@ message -> hide personal details -> code understands it?  yes -> MCP tools
 - **"Your usual" follows today's rules.** Dishes you can no longer eat, or that left the menu, are dropped and named.
 - **Long chats stay cheap.** Older messages are folded into a short note after the reply is sent. Limits and allergies never come from that note.
 - **The model's words are checked.** Sentences that claim an order was placed, or quote a price no tool returned, are removed.
+
+### Talking to it back and forth
+
+Evals judge the final order. We also held ten messy conversations with it, the way people really type, and fixed what went wrong. Each fix has a test.
+
+| Someone typed | It used to | Now |
+|---|---|---|
+| "-5 pav bhaji" | Add 5 | Explain that a dish can be ordered 1 to 50 times |
+| "not this one, show me others", then "2" | Keep the rejected dish and add another | Put the new dish in its place |
+| "can I get it in 20 minutes" | Look for a different dish | Answer for the food in the cart |
+| "gulab jamun and masala dosa" | Find nothing | Look for one restaurant with both, or offer the best of each |
+| "do you deliver to Pune?" from Delhi | Let the AI say yes, which was wrong | Answer from the profile, in code |
 
 ## Voice
 

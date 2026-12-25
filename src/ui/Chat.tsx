@@ -1,99 +1,67 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { Cart, ChatEvent, Order, Preview } from "@/agent/genie";
-import type { ShownDish } from "@/agent/state";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import type { Cart, ChatEvent, Order } from "@/agent/genie";
 import { api } from "./api";
-import { GroupBox, type Group } from "./GroupBox";
+import { CartPanel, statusLabel } from "./CartPanel";
+import { ChatList, type ChatSummary } from "./ChatList";
+import type { Group } from "./GroupBox";
+import { Avatar, BackIcon, BagIcon, BinIcon, MicIcon, SendIcon } from "./icons";
+import { Message, rupees, type Turn } from "./Message";
+import { dayLabel } from "./time";
 import { createSpeaker, useMic, type Speaker } from "./voice";
 
-type ToolStep = Extract<ChatEvent, { type: "tool" }>;
-type Turn = {
-  id: string; role: "user" | "assistant"; text: string;
-  tools?: ToolStep[]; options?: ShownDish[]; preview?: { preview: Preview; second: boolean }; order?: Order; answeredBy?: string; failed?: boolean;
-};
 type StreamEvent = ChatEvent | { type: "start"; conversationId: string } | { type: "error"; message: string };
-
-const TOOL_LABELS: Record<string, string> = {
-  search_restaurants: "Searched safe dishes", get_menu: "Read the menu", add_to_cart: "Changed the cart", view_cart: "Checked the cart",
-  preview_order: "Checked the order", place_order: "Placed the order", track_order: "Checked the order status", cancel_order: "Cancelled the order",
-};
-const REFUSED: Record<string, string> = { OVER_MAX_TOTAL: "over your limit", RESTAURANT_CONFLICT: "one restaurant per order", NEEDS_RECONFIRMATION: "needs a second yes", CART_CHANGED: "the cart changed", CONFIRMATION_EXPIRED: "the preview expired" };
-const STATUSES = [["PLACED", "Placed"], ["ACCEPTED", "Accepted"], ["PREPARING", "Preparing"], ["OUT_FOR_DELIVERY", "Out for delivery"], ["DELIVERED", "Delivered"]] as const;
-const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Kuch meetha dikhao", "मुझे पनीर चाहिए"];
+type Saved = { conversation_id: string | null; messages: { id: number; role: "user" | "assistant"; text: string; at: string }[]; cart: Cart; group: Group | null; order: Order | null; voice: boolean };
 type Ideas = { meal: string; usual: { restaurant: string; items: string[] } | null; dishes: { name: string; price: number; eta_minutes: number }[] };
 
-const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
-const answeredBy = (by?: string) => (!by || by === "code" || by === "rules" ? "no AI used" : `with ${by}`);
-
-function Trace({ tools, by }: { tools: ToolStep[]; by?: string }) {
-  const total = tools.reduce((sum, t) => sum + t.ms, 0);
-  return (
-    <details className="trace">
-      <summary>{tools.length} {tools.length === 1 ? "step" : "steps"} in {total} ms, {answeredBy(by)}</summary>
-      <ol>{tools.map((t, i) => <li key={i}>{TOOL_LABELS[t.name]} <span className="num">({t.name}, {t.ms} ms)</span>{!t.ok && ` refused: ${REFUSED[t.code ?? ""] ?? t.code?.toLowerCase().replaceAll("_", " ")}`}</li>)}</ol>
-    </details>
-  );
-}
-
-function Tracker({ order: initial }: { order: Order }) {
-  const [order, setOrder] = useState(initial);
-  useEffect(() => {
-    if (initial.status === "DELIVERED" || initial.status === "CANCELLED") return;
-    const source = new EventSource(`/api/orders/${initial.order_id}/stream`);
-    source.onmessage = (e) => {
-      const next = JSON.parse(e.data) as Order;
-      setOrder(next);
-      if (next.status === "DELIVERED" || next.status === "CANCELLED") source.close();
-    };
-    return () => source.close();
-  }, [initial.order_id, initial.status]);
-
-  const at = STATUSES.findIndex(([id]) => id === order.status);
-  return (
-    <section aria-live="polite">
-      <h2>{order.status === "CANCELLED" ? "Order cancelled" : order.status === "DELIVERED" ? "Delivered" : "On its way"}</h2>
-      <p className="muted">{order.restaurant.name}, <span className="num">{rupees(order.total)}</span></p>
-      {order.status !== "CANCELLED" && <ol className="steps">{STATUSES.map(([id, label], i) => <li key={id} className={`${i <= at ? "done" : ""} ${i === at ? "now" : ""}`}>{label}</li>)}</ol>}
-      <p className="muted">This is a demo, so orders move faster than real life.</p>
-    </section>
-  );
-}
+const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Kuch meetha dikhao", "मुझे पनीर चाहिए"];
+const finished = (o: Order) => o.status === "DELIVERED" || o.status === "CANCELLED";
 
 export function Chat({ name }: { name: string }) {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [current, setCurrent] = useState<string | null>(null);
   const [cart, setCart] = useState<Cart | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState("");
-  const [cartOpen, setCartOpen] = useState(false);
+  /** What a narrow screen shows. Wide screens show everything. */
+  const [view, setView] = useState<"chat" | "list" | "cart">("chat");
   const [group, setGroup] = useState<Group | null>(null);
   const [voice, setVoice] = useState(false);
   const [ideas, setIdeas] = useState<Ideas | null>(null);
+  const [seconds, setSeconds] = useState(0);
   const speaker = useRef<Speaker | null>(null);
   const busyNow = useRef(false);
   const conversation = useRef<string | null>(null);
+  const status = useRef<Order["status"] | null>(null);
   const bottom = useRef<HTMLLIElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    api<{ conversation_id: string | null; messages: { id: number; role: "user" | "assistant"; text: string }[]; cart: Cart; group: Group | null; order: Order | null; voice: boolean }>("/api/chat")
+  const refreshList = useCallback(() => void api<{ chats: ChatSummary[] }>("/api/chats").then((d) => setChats(d.chats), () => {}), []);
+  const load = useCallback((id?: string) =>
+    api<Saved>(id ? `/api/chat?id=${id}` : "/api/chat")
       .then((d) => {
         conversation.current = d.conversation_id;
-        setTurns(d.messages.map((m) => ({ id: String(m.id), role: m.role, text: m.text })));
+        setCurrent(d.conversation_id);
+        setTurns(d.messages.map((m) => ({ id: String(m.id), role: m.role, text: m.text, at: m.at })));
         setCart(d.cart);
         setOrder(d.order);
         setGroup(d.group);
         setVoice(d.voice && !!navigator.mediaDevices && typeof MediaRecorder !== "undefined");
       })
       .catch((err: Error) => setNotice(err.message))
-      .finally(() => setBusy(false));
-  }, []);
+      .finally(() => setBusy(false)), []);
+  useEffect(() => {
+    void load();
+    refreshList();
+  }, [load, refreshList]);
   useEffect(() => {
     // Braces matter: newer browsers return a promise here, and React would call it as a cleanup function.
     void bottom.current?.scrollIntoView({ block: "end" });
-  }, [turns]);
+  }, [turns, busy]);
 
   useEffect(() => { busyNow.current = busy; }, [busy]);
   const empty = turns.length === 0;
@@ -101,6 +69,7 @@ export function Chat({ name }: { name: string }) {
     // Only a bonus, so if it fails the page simply shows the fixed examples.
     if (empty) api<Ideas>("/api/suggestions").then(setIdeas, () => {});
   }, [empty]);
+
   const code = group?.code;
   useEffect(() => {
     if (!code) return;
@@ -116,25 +85,52 @@ export function Chat({ name }: { name: string }) {
     return () => clearInterval(timer);
   }, [code]);
 
+  const orderId = order && !finished(order) ? order.order_id : null;
+  useEffect(() => { status.current = order?.status ?? null; }, [order]);
+  useEffect(() => {
+    if (!orderId) return;
+    const source = new EventSource(`/api/orders/${orderId}/stream`);
+    source.onmessage = (e) => {
+      const next = JSON.parse(e.data) as Order;
+      if (status.current && next.status !== status.current) {
+        // News about the order arrives in the chat, like a message.
+        setTurns((t) => (t.length ? [...t, { id: `${next.order_id}-${next.status}`, role: "note", at: Date.now(), text: `${next.restaurant.name}: ${statusLabel(next.status).toLowerCase()}` }] : t));
+      }
+      status.current = next.status;
+      setOrder(next);
+    };
+    return () => source.close();
+  }, [orderId]);
+
   const send = useCallback(async (text: string, spoken = false) => {
     const id = crypto.randomUUID();
     let reply = "";
     speaker.current?.quiet();
     setBusy(true);
     setNotice("");
-    setTurns((t) => [...t, { id: `${id}-u`, role: "user", text }, { id, role: "assistant", text: "", tools: [] }]);
+    setView("chat");
+    const at = Date.now();
+    setTurns((t) => [...t, { id: `${id}-u`, role: "user", text, at, spoken, state: "sending" }, { id, role: "assistant", text: "", at, tools: [] }]);
+    const mark = (state: Turn["state"]) => setTurns((all) => all.map((t) => (t.id === `${id}-u` ? { ...t, state } : t)));
     const update = (change: (t: Turn) => Turn) => setTurns((all) => all.map((t) => (t.id === id ? change(t) : t)));
     const handle = (e: StreamEvent) => {
-      if (e.type === "start") conversation.current = e.conversationId;
-      else if (e.type === "text") {
+      if (e.type === "start") {
+        conversation.current = e.conversationId;
+        setCurrent(e.conversationId);
+        mark("sent");
+      } else if (e.type === "text") {
+        if (!reply) mark("read");
         reply = `${reply} ${e.text}`.trim();
-        update((t) => ({ ...t, text: `${t.text} ${e.text}`.trim() }));
+        update((t) => ({ ...t, at: t.text ? t.at : Date.now(), text: `${t.text} ${e.text}`.trim() }));
       }
       else if (e.type === "tool") update((t) => ({ ...t, tools: [...(t.tools ?? []), e] }));
       else if (e.type === "options") update((t) => ({ ...t, options: e.dishes }));
       else if (e.type === "preview") update((t) => ({ ...t, preview: e }));
       else if (e.type === "cart") setCart(e.cart);
-      else if (e.type === "order") setOrder(e.order);
+      else if (e.type === "order") {
+        status.current = e.order.status;
+        setOrder(e.order);
+      }
       else if (e.type === "done") update((t) => ({ ...t, answeredBy: e.answeredBy }));
       else update((t) => ({ ...t, text: `${t.text} ${e.message}`.trim(), failed: true }));
     };
@@ -159,13 +155,21 @@ export function Chat({ name }: { name: string }) {
       handle({ type: "error", message: (err as Error).message || "I lost the connection. Please check your cart, then try again." });
     } finally {
       setBusy(false);
+      refreshList();
       input.current?.focus();
     }
-  }, []);
+  }, [refreshList]);
 
   const mic = useMic(useCallback((text) => void send(text, true), [send]), setNotice);
+  const recording = mic.state === "recording";
+  useEffect(() => {
+    if (!recording) return;
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1_000)), 250);
+    return () => { clearInterval(timer); setSeconds(0); };
+  }, [recording]);
   function talk() {
-    if (mic.state === "recording") return mic.stop();
+    if (recording) return mic.stop();
     speaker.current ??= createSpeaker();
     speaker.current.quiet();
     speaker.current.unlock();
@@ -181,6 +185,24 @@ export function Chat({ name }: { name: string }) {
     void send(text);
   }
 
+  function open(id: string) {
+    setView("chat");
+    if (id === conversation.current) return;
+    speaker.current?.quiet();
+    setBusy(true);
+    setNotice("");
+    void load(id);
+  }
+  function startNew() {
+    speaker.current?.quiet();
+    conversation.current = null;
+    setCurrent(null);
+    setTurns([]);
+    setNotice("");
+    setView("chat");
+    input.current?.focus();
+  }
+
   async function setQuantity(dishId: string, quantity: number) {
     setBusy(true);
     try {
@@ -192,17 +214,30 @@ export function Chat({ name }: { name: string }) {
     }
   }
 
-  const last = turns.at(-1)?.id;
+  const last = turns.findLast((t) => t.role !== "note")?.id;
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
+  const thinking = busy && turns.at(-1)?.role === "assistant" && !turns.at(-1)?.text;
 
   return (
-    <div className="work">
+    <div className="app" data-view={view} onKeyDown={(e) => { if (e.key === "Escape") { if (recording) mic.cancel(); else setView("chat"); } }}>
+      <ChatList chats={chats} current={current} busy={busy} onOpen={open} onNew={startNew} />
       <main className="talk">
+        <header className="bar">
+          <button className="icon back" aria-label="All chats" onClick={() => setView("list")}><BackIcon /></button>
+          <Avatar />
+          <div className="who"><b>Genie</b><span>{thinking ? "typing…" : recording ? "listening…" : "online"}</span></div>
+          <button className="icon bag" aria-label={`Open the cart, ${count} ${count === 1 ? "item" : "items"}, ${rupees(cart?.total ?? 0)}`} onClick={() => setView("cart")}>
+            <BagIcon />{count > 0 && <span className="count num">{count}</span>}
+          </button>
+        </header>
+        {order && !finished(order) && (
+          <button className="pinned" onClick={() => setView("cart")}><b>{statusLabel(order.status)}</b><span>{order.restaurant.name}, <span className="num">{rupees(order.total)}</span></span></button>
+        )}
         <div className="log">
-          {turns.length === 0 && !busy ? (
+          <p className="rule">Genie only suggests dishes that suit your profile, and never orders until you say yes.</p>
+          {empty && !busy ? (
             <div className="starters">
-              <h1>What are you craving, {name}?</h1>
-              <p className="muted">I only suggest dishes that suit your profile, and I never order until you say yes.</p>
+              <div className="bubble"><h1>What are you craving, {name}?</h1><p>Type it, say it, or tap an idea.</p></div>
               {ideas?.usual && (
                 <button className="btn main usual" onClick={() => send("my usual")}>Your usual from {ideas.usual.restaurant}?<small>{ideas.usual.items.join(", ")}</small></button>
               )}
@@ -217,39 +252,11 @@ export function Chat({ name }: { name: string }) {
             </div>
           ) : (
             <ol aria-live="polite">
-              {turns.map((t) => (
-                <li key={t.id} className={`turn ${t.role}`}>
-                  {!!t.tools?.length && <Trace tools={t.tools} by={t.answeredBy} />}
-                  {t.preview && (
-                    <section className="bill" aria-label="Order preview">
-                      <h3>{t.preview.preview.restaurant.name}</h3>
-                      <table className="rows num"><tbody>
-                        {t.preview.preview.items.map((i) => <tr key={i.dish_id}><td>{i.quantity} × {i.name}</td><td>{rupees(i.line_total)}</td></tr>)}
-                        <tr className="total"><td>Total</td><td>{rupees(t.preview.preview.total)}</td></tr>
-                      </tbody></table>
-                      <p className="muted">To {t.preview.preview.address}, in about {t.preview.preview.eta_minutes} minutes</p>
-                      {t.id === last && !busy && (
-                        <div className="actions">
-                          <button className="btn main" onClick={() => send("yes")}>Yes, place it</button>
-                          <button className="btn" onClick={() => send("no")}>Not yet</button>
-                        </div>
-                      )}
-                    </section>
-                  )}
-                  {t.options && (
-                    <ol className="options">
-                      {t.options.map((d, i) => (
-                        <li key={d.id}>
-                          <button disabled={busy || t.id !== last} onClick={() => send(`option ${i + 1}`)}>
-                            <span className="n">{i + 1}</span><b>{d.name}</b><span className="num">{rupees(d.price)}</span>
-                            <small>{d.restaurant}, {d.eta} min, rated {d.rating}, spice {d.spice} of 5</small>
-                          </button>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                  {(t.text || t.role === "assistant") && <p className={`bubble ${t.failed ? "error" : ""} ${!t.text && t.id === last && busy ? "dots" : ""}`}>{t.text}</p>}
-                </li>
+              {turns.map((t, i) => (
+                <Fragment key={t.id}>
+                  {(i === 0 || dayLabel(turns[i - 1]!.at) !== dayLabel(t.at)) && <li className="day"><span>{dayLabel(t.at)}</span></li>}
+                  <Message turn={t} live={t.id === last} busy={busy} onSend={send} />
+                </Fragment>
               ))}
               <li ref={bottom} aria-hidden />
             </ol>
@@ -257,54 +264,25 @@ export function Chat({ name }: { name: string }) {
         </div>
         <div className="say">
           {notice && <p className="error" role="alert">{notice}</p>}
-          {!empty && !busy && <button className="btn link fresh" onClick={() => { conversation.current = null; setTurns([]); setNotice(""); input.current?.focus(); }}>New chat</button>}
           <form onSubmit={submit}>
-            <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={500} aria-label="Message Genie" placeholder="Try: something spicy under 300, no peanuts" autoComplete="off" />
-            {voice && (
-              <button type="button" className={`btn mic ${mic.state}`} disabled={(busy && mic.state === "idle") || mic.state === "reading"} onClick={talk} aria-label={mic.state === "recording" ? "Stop and send" : "Speak to Genie"}>
-                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  {mic.state === "recording" ? <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /> : <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>}
-                </svg>
-              </button>
+            {recording ? (
+              <>
+                <button type="button" className="icon" aria-label="Delete the recording" onClick={mic.cancel}><BinIcon /></button>
+                <p className="taping" role="status"><i /><span className="num">0:{String(seconds).padStart(2, "0")}</span> Listening</p>
+              </>
+            ) : (
+              <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={500} disabled={mic.state === "reading"} aria-label="Message Genie" placeholder={mic.state === "reading" ? "Reading what you said" : "Type a message"} autoComplete="off" enterKeyHint="send" />
             )}
-            <button className="btn main" disabled={busy || !draft.trim()}>Send</button>
+            {voice && !draft.trim() ? (
+              <button type="button" className={`btn round mic ${mic.state}`} disabled={(busy && mic.state === "idle") || mic.state === "reading"} onClick={talk} aria-label={recording ? "Stop and send" : "Speak to Genie"}>{recording ? <SendIcon /> : <MicIcon />}</button>
+            ) : (
+              <button className="btn main round" disabled={busy || !draft.trim()} aria-label="Send"><SendIcon /></button>
+            )}
           </form>
-          {voice && mic.state !== "idle" && <p className="muted mic-note" role="status">{mic.state === "recording" ? "Listening. Tap the square when you are done. ElevenLabs turns your voice into text, and we do not keep the recording." : "Reading what you said"}</p>}
+          {recording && <p className="muted mic-note">ElevenLabs turns your voice into text, and we do not keep the recording.</p>}
         </div>
       </main>
-      <aside className={`cart ${cartOpen ? "open" : ""}`} aria-label="Cart">
-        <button className="cart-toggle" aria-expanded={cartOpen} onClick={() => setCartOpen(!cartOpen)}>
-          <span>{order && !count ? `Order: ${order.status.toLowerCase().replaceAll("_", " ")}` : `Cart: ${count} ${count === 1 ? "item" : "items"}`}</span>
-          <span className="num">{cartOpen ? "Hide" : rupees(cart?.total ?? 0)}</span>
-        </button>
-        <div className="cart-body">
-          {order && <Tracker key={`${order.order_id}-${order.status}`} order={order} />}
-          <section>
-            <h2 className="cart-title">Your cart</h2>
-            {!cart || cart.empty ? <p className="muted">Nothing here yet. Tell Genie what you feel like eating.</p> : (
-              <>
-                <p className="muted">{cart.restaurant?.name}, about {cart.eta_minutes} minutes</p>
-                <ul className="lines">
-                  {cart.items.map((i) => (
-                    <li key={i.dish_id}>
-                      <span>{i.name}</span><span className="num">{rupees(i.line_total)}</span>
-                      <span className="qty">
-                        <button aria-label={`One less ${i.name}`} disabled={busy} onClick={() => setQuantity(i.dish_id, i.quantity - 1)}>−</button>
-                        <span className="num" aria-label={`Quantity ${i.quantity}`}>{i.quantity}</span>
-                        <button aria-label={`One more ${i.name}`} disabled={busy || i.quantity >= 50} onClick={() => setQuantity(i.dish_id, i.quantity + 1)}>+</button>
-                      </span>
-                      {i.blocked_reasons.map((r) => <span key={r.code} className="error">{r.message}</span>)}
-                    </li>
-                  ))}
-                </ul>
-                <p className="sum num"><span>Total</span><span>{rupees(cart.total)}</span></p>
-                <button className="btn main" disabled={busy || !cart.can_preview} onClick={() => { setCartOpen(false); void send("checkout"); }}>Check this order</button>
-              </>
-            )}
-          </section>
-          <GroupBox group={group} names={new Map(cart?.items.map((i) => [i.dish_id, i.name]))} onChange={setGroup} />
-        </div>
-      </aside>
+      <CartPanel cart={cart} order={order} group={group} busy={busy} onClose={() => setView("chat")} onQuantity={setQuantity} onCheck={() => void send("checkout")} onGroup={setGroup} />
     </div>
   );
 }

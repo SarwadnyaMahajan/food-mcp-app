@@ -6,7 +6,7 @@ import { getAuth } from "@/server/auth";
 import { loadProfile } from "@/server/session";
 import { AuthForm } from "@/ui/AuthForm";
 import { Chat } from "@/ui/Chat";
-import { SignOut } from "@/ui/SignOut";
+import { Avatar } from "@/ui/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +18,14 @@ export default async function Home() {
         <section className="pitch">
           <h1>Say it. Genie orders it, safely.</h1>
           <p>Tell Genie what you feel like eating, in English or Hinglish. It finds dishes that suit your diet and allergies, shows you the bill, and orders only after you say yes.</p>
-          <ul className="sample">
-            <li className="you">Kuch spicy under 300, no peanuts</li>
-            <li className="genie">Mysore Masala Dosa, ₹272, in 18 minutes. Shall I place it?</li>
-            <li className="you">Make it two</li>
-          </ul>
+          <div className="phone">
+            <div className="bar"><Avatar /><div className="who"><b>Genie</b><span>online</span></div></div>
+            <ul className="sample">
+              <li className="turn user"><p className="bubble">Kuch spicy under 300, no peanuts</p></li>
+              <li className="turn assistant"><p className="bubble">Mysore Masala Dosa, ₹272, in 18 minutes. Shall I place it?</p></li>
+              <li className="turn user"><p className="bubble">Make it two</p></li>
+            </ul>
+          </div>
           <Link href="/attack-lab">Watch it hold off {ATTACKS.length} attacks</Link>
         </section>
         <main className="door"><AuthForm /></main>
@@ -30,10 +33,5 @@ export default async function Home() {
     );
   }
   if (!(await loadProfile(session.user.id))) redirect("/profile");
-  return (
-    <div className="app">
-      <header className="bar"><Link className="brand" href="/">Twiggy Genie</Link><Link href="/attack-lab">Attack Lab</Link><Link href="/profile">Profile</Link><SignOut /></header>
-      <Chat name={session.user.name.split(" ")[0] ?? "there"} />
-    </div>
-  );
+  return <Chat name={session.user.name.split(" ")[0] ?? "there"} />;
 }

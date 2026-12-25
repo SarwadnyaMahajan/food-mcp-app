@@ -4,8 +4,10 @@ import { MEASURES, PERIODS, type HistoryQuestion, type Usual } from "@/core/hist
 import { inputs, type ToolName } from "@/mcp/schemas";
 import { romanise } from "./hindi";
 import { runModel, type Breaker, type ModelUse, type Provider } from "./llm";
-import { extractLimits, parseCommand, parseFoodRequest, tidy, type Command } from "./parse";
-import { mergeLimits, type ChatState, type ShownDish } from "./state";
+import { CITY_CENTRES, MAX_QUANTITY } from "@/core/constants";
+import { isKnownAllergen } from "@/core/policy";
+import { extractLimits, parseCommand, parseFoodRequest, splitDishes, tidy, type Command } from "./parse";
+import { mergeLimits, type ChatState, type ShownDish, type Wanted } from "./state";
 import type { CallTool, ToolError, ToolResult } from "./tools";
 
 type Data<T extends ToolName> = Extract<ToolResult<T>, { ok: true }>["data"];
@@ -52,6 +54,8 @@ const MAX_MODEL_STEPS = 3;
 /** All model steps of one message together. After this, rules take over. */
 const MODEL_BUDGET_MS = 40_000;
 const MAX_OPTIONS = 5;
+const MAX_MORE = 10;
+const TOO_MANY = `I can add 1 to ${MAX_QUANTITY} of a dish. Please say it again with a number in that range, for example "make it 2".`;
 const MODEL_TOOLS = ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "track_order"] as const;
 type ModelTool = (typeof MODEL_TOOLS)[number];
 
@@ -138,11 +142,19 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
 
   // ---- cart and order steps, all in code ----
 
+  let cartNow: Cart | undefined;
+  function showCart(cart: Cart): Cart {
+    cartNow = cart;
+    emit({ type: "cart", cart });
+    return cart;
+  }
+  /** Their words turned down the dish they were just offered, so the next choice takes its place. */
+  const turnedDown = /\b(?:not (?:this|that)|(?:don't|do not) (?:want|like) (?:this|that|it)|instead)\b/.test(tidy(text)) ? state.focus : undefined;
+
   async function getCart(): Promise<Cart> {
     const r = await call("view_cart", {});
     if (!r.ok) throw new Error(r.error.code);
-    emit({ type: "cart", cart: r.data });
-    return r.data;
+    return showCart(r.data);
   }
 
   async function preview(intro = ""): Promise<void> {
@@ -151,7 +163,8 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       if (r.error.code === "CART_EMPTY") return say("Your cart is empty. What would you like to eat?");
       if (r.error.code === "OVER_MAX_TOTAL") {
         state.pending = { kind: "over_limit" };
-        return say(`${intro}That comes to ₹${r.error.total}, above your ₹${state.limits.maxTotal} limit. Say "something cheaper", or give me a new limit such as "under ${Math.ceil((r.error.total ?? 0) / 50) * 50}".`);
+        const items = cartNow && list(cartNow.items.map((i) => `${i.quantity} × ${i.name}`));
+        return say(`${intro}${items ? `${items} comes` : "That comes"} to ₹${r.error.total}, above your ₹${state.limits.maxTotal} limit. Say "something cheaper", or give me a new limit such as "under ${Math.ceil((r.error.total ?? 0) / 50) * 50}".`);
       }
       return say(`${intro}${r.error.message} Remove it and I can carry on.`);
     }
@@ -162,21 +175,27 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     say(`${intro}${items} for ₹${shown.total}, in about ${shown.eta_minutes} minutes.${shown.warnings.map((w) => ` ${w}`).join("")} Shall I place it?`);
   }
 
-  async function add(dish: ShownDish, quantity: number, how: { mode?: "add" | "set"; replaces?: string; replaceCart?: boolean; intro?: string } = {}): Promise<ToolError | null> {
+  async function add(dish: ShownDish, quantity: number, how: { mode?: "add" | "set"; replaces?: string; replaceCart?: boolean; also?: Wanted[]; intro?: string } = {}): Promise<ToolError | null> {
     const r = await call("add_to_cart", {
       dish_id: dish.id, quantity, mode: how.mode, replaces_dish_id: how.replaces, replace_cart: how.replaceCart, exclude_allergens: state.limits.excludeAllergens,
     });
     if (!r.ok) {
       if (r.error.code === "RESTAURANT_CONFLICT") {
-        state.pending = { kind: "replace_cart", dish, quantity };
-        say(`${r.error.message} Shall I empty the cart and add ${dish.name} from ${dish.restaurant} instead?`);
+        state.pending = { kind: "replace_cart", dish, quantity, ...(how.also && { also: how.also }) };
+        say(`${r.error.message} Shall I empty the cart and add ${list([dish, ...(how.also ?? []).map((a) => a.dish)].map((d) => d.name))} from ${dish.restaurant} instead?`);
         return null;
       }
       return r.error;
     }
     state.focus = dish.id;
-    emit({ type: "cart", cart: r.data });
-    await preview(how.intro);
+    showCart(r.data);
+    let failed = "";
+    for (const { dish: other, quantity: wanted } of how.also ?? []) {
+      const next = await call("add_to_cart", { dish_id: other.id, quantity: wanted, exclude_allergens: state.limits.excludeAllergens });
+      if (next.ok) showCart(next.data);
+      else failed += `${next.error.message} `;
+    }
+    await preview(`${how.intro ?? ""}${failed}`);
     return null;
   }
 
@@ -202,7 +221,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     (!state.limits.jain || (d.jain_friendly && d.veg_type === "veg")) && (!state.limits.vegOnly || d.veg_type === "veg") &&
     !(state.limits.excludeAllergens ?? []).some((a) => d.allergens.includes(a));
 
-  type Found = { exact: boolean; relaxed: string[]; unchecked: string[]; dishes: ShownDish[]; restaurants: string[] };
+  type Found = { exact: boolean; relaxed: string[]; unchecked: string[]; dishes: ShownDish[]; all: ShownDish[] };
 
   async function search(args: { query?: string; cuisine?: string; max_price?: number; min_rating?: number; max_eta_minutes?: number; min_spice?: number; max_spice?: number }, quantity = 1): Promise<Found> {
     const l = state.limits;
@@ -223,17 +242,26 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
         id: d.id, name: d.name, price: d.price, spice: d.spice_level, eta: d.eta_minutes, rating: d.rating, jain: d.jain_friendly, restaurantId: rest.id, restaurant: rest.name,
       })));
     if (r.data.exact_match) all.sort((a, b) => taste.get(a.id)! - taste.get(b.id)! || b.rating - a.rating || a.price - b.price);
+    // One restaurant can list the same name twice at different prices, which nobody can tell apart. Keep the better one.
+    const distinct = all.filter((d, i) => all.findIndex((o) => o.name === d.name && o.restaurantId === d.restaurantId) === i);
     // Different dishes first, then more of the same.
-    const varied = all.filter((d, i) => all.findIndex((o) => baseName(o) === baseName(d)) === i);
+    const varied = distinct.filter((d, i) => distinct.findIndex((o) => baseName(o) === baseName(d)) === i);
+    const ordered = [...varied, ...distinct.filter((d) => !varied.includes(d))];
     return {
       exact: r.data.exact_match && all.length > 0, relaxed: r.data.relaxed, unchecked: r.data.could_not_check,
-      dishes: [...varied, ...all.filter((d) => !varied.includes(d))].slice(0, MAX_OPTIONS), restaurants: r.data.restaurants.map((x) => x.name.toLowerCase()),
+      dishes: ordered.slice(0, MAX_OPTIONS), all: ordered,
     };
   }
 
-  function showOptions(dishes: ShownDish[], quantity: number, suggested?: string) {
+  /** Keeps the choices, so "the second one", "something else" and "show me more" work. */
+  function keep(dishes: ShownDish[], all: ShownDish[] = []) {
     state.shown = dishes;
-    state.pending = { kind: "pick", quantity, ...(suggested && { suggested }) };
+    state.more = all.filter((d) => !dishes.some((s) => s.id === d.id)).slice(0, MAX_MORE);
+  }
+
+  function showOptions(dishes: ShownDish[], quantity: number, { suggested, all, replaces = turnedDown }: { suggested?: string; all?: ShownDish[]; replaces?: string } = {}) {
+    keep(dishes, all);
+    state.pending = { kind: "pick", quantity, ...(suggested && { suggested }), ...(replaces && { replaces }) };
     emit({ type: "options", dishes });
   }
 
@@ -254,12 +282,12 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       const why = f.unchecked.length ? ` I have no data on ${list(f.unchecked.map(nice))}, so I cannot promise any dish is safe.` : "";
       return say(`${explainMiss(f, subject)}${why} Would you like to try something else?`);
     }
-    showOptions(f.dishes, quantity);
+    showOptions(f.dishes, quantity, { all: f.all });
     say(`${explainMiss(f, subject)} These are the closest safe options. Tell me a number to pick one.${uncheckedNote(f)}`);
   }
 
   /** Puts the dishes the model named first, so "the first one" means the same in the text and on the screen. */
-  function showNamed(dishes: ShownDish[], reply: string, quantity: number) {
+  function showNamed({ dishes, all }: Found, reply: string, quantity: number) {
     let said = reply.toLowerCase();
     const position = new Map<string, number>();
     // Longest first, and each match is blanked out, so "Mysore Masala Dosa" does not also count as "Masala Dosa".
@@ -270,7 +298,50 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     const at = (d: ShownDish) => position.get(baseName(d).toLowerCase())!;
     const named = dishes.filter((d) => at(d) >= 0).sort((a, b) => at(a) - at(b));
     const oneDish = new Set(named.map(baseName)).size === 1 && reply.includes("?");
-    showOptions([...named, ...dishes.filter((d) => at(d) < 0)], quantity, oneDish ? named[0]!.id : undefined);
+    showOptions([...named, ...dishes.filter((d) => at(d) < 0)], quantity, { suggested: oneDish ? named[0]!.id : undefined, all });
+  }
+
+  /** The best dish at one restaurant whose name has these words and that fits every limit. */
+  async function atRestaurant(restaurantId: string, subject: string): Promise<ShownDish | undefined> {
+    const menu = await call("get_menu", { restaurant_id: restaurantId });
+    if (!menu.ok) return;
+    const { maxTotal = Infinity, maxEta = Infinity, minSpice = 0, maxSpice = 5 } = state.limits;
+    const words = subject.split(" ").map((w) => w.replace(/s$/, ""));
+    const { id, name } = menu.data.restaurant;
+    return menu.data.dishes
+      .filter((d) => d.orderable && allowedByChat(d) && d.price <= maxTotal && d.eta_minutes <= maxEta && d.spice_level >= minSpice && d.spice_level <= maxSpice)
+      .filter((d) => words.every((w) => d.name.toLowerCase().includes(w)))
+      .map((d): ShownDish => ({ id: d.id, name: d.name, price: d.price, spice: d.spice_level, eta: d.eta_minutes, rating: d.rating, jain: d.jain_friendly, restaurantId: id, restaurant: name }))
+      .sort((a, b) => b.rating - a.rating)[0];
+  }
+
+  /** "gulab jamun and masala dosa": one restaurant that has them all, or the best of each to choose from. */
+  async function addTogether(parts: { subject: string; quantity: number }[]): Promise<boolean> {
+    const found = await Promise.all(parts.map((p) => search({ query: p.subject }, p.quantity)));
+    const have = parts.flatMap((p, i) => (found[i]!.exact ? [{ ...p, found: found[i]! }] : []));
+    if (!have.length) return false;
+    const missing = parts.filter((_, i) => !found[i]!.exact).map((p) => p.subject);
+    if (missing.length) {
+      const first = have[0]!;
+      showOptions(first.found.dishes, first.quantity, { all: first.found.all });
+      say(`I could not find ${list(missing)} near you that fits, but I did find ${list(have.map((h) => h.subject))}. Tell me a number to add one.`);
+      return true;
+    }
+    const cart = await getCart();
+    const places = [...new Set([...(cart.restaurant ? [cart.restaurant.id] : []), ...have.flatMap((h) => h.found.all.map((d) => d.restaurantId))])];
+    const has = (h: (typeof have)[number], place: string) => h.found.all.some((d) => d.restaurantId === place);
+    // The places that already showed up for the most dishes come first. Four menus are enough to look at.
+    places.sort((a, b) => have.filter((h) => has(h, b)).length - have.filter((h) => has(h, a)).length);
+    for (const place of places.slice(0, 4)) {
+      const wanted = await Promise.all(have.map(async (h) => ({ quantity: h.quantity, dish: h.found.all.find((d) => d.restaurantId === place) ?? (await atRestaurant(place, h.subject)) })));
+      if (!wanted.every((w): w is Wanted => !!w.dish)) continue;
+      const [first, ...also] = wanted as [Wanted, ...Wanted[]];
+      await addOrExplain(first.dish, first.quantity, { also });
+      return true;
+    }
+    showOptions(have.map((h) => h.found.dishes[0]!), 1, { all: have.flatMap((h) => h.found.dishes.slice(1)) });
+    say(`I found no single restaurant near you with ${list(have.map((h) => h.subject))}, and one order can only come from one. Here is the best of each. Which one would you like?`);
+    return true;
   }
 
   /** Handles a food request without an LLM. */
@@ -304,25 +375,33 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       // Part of it made sense. Search for that part, but let the person choose.
       const f = await search({ query: rest, cuisine: request.cuisine }, quantity);
       if (!f.exact) return offer(f, rest, quantity);
-      showOptions(f.dishes, quantity);
+      showOptions(f.dishes, quantity, { all: f.all });
       return say(`I did not understand "${unknown.join(" ")}", but these match "${rest}". Tell me a number to add one.${uncheckedNote(f)}`);
     }
 
-    const f = await search({ query: request.subject || undefined, cuisine: request.cuisine }, quantity);
+    const [f, cart] = await Promise.all([search({ query: request.subject || undefined, cuisine: request.cuisine }, quantity), cartNow ?? getCart()]);
     const label = request.subject || (request.cuisine ? `${request.cuisine} food` : "");
+    const parts = f.exact ? null : splitDishes(text);
+    if (parts && (await addTogether(parts))) return;
     if (!f.exact) return offer(f, label, quantity);
     if (request.browsing) {
-      showOptions(f.dishes, quantity);
+      showOptions(f.dishes, quantity, { all: f.all });
       return say(`Here are some options that fit. Tell me a number to add one.${uncheckedNote(f)}`);
     }
-    state.shown = f.dishes;
-    await addOrExplain(f.dishes[0]!, quantity, { intro: uncheckedNote(f).trim() ? `${uncheckedNote(f).trim()} ` : "" });
+    keep(f.dishes, f.all);
+    const old = cart.items.find((i) => i.dish_id === turnedDown);
+    // One order comes from one restaurant, so when the cart has food, its own kitchen is asked first.
+    const here = cart.restaurant && !(old && cart.items.length === 1) ? (f.all.find((d) => d.restaurantId === cart.restaurant!.id) ?? (request.subject ? await atRestaurant(cart.restaurant.id, request.subject) : undefined)) : undefined;
+    const dish = here ?? f.all.find((d) => d.id !== old?.dish_id) ?? f.dishes[0]!;
+    const note = uncheckedNote(f).trim();
+    await addOrExplain(dish, extracted.quantity ?? old?.quantity ?? 1, { intro: note && `${note} `, ...(old && dish.id !== old.dish_id && { replaces: old.dish_id }) });
   }
 
-  async function pickDish(dish: ShownDish, quantity: number): Promise<void> {
+  async function pickDish(dish: ShownDish, quantity: number, replaces?: string): Promise<void> {
+    const old = replaces && replaces !== dish.id ? (await getCart()).items.find((i) => i.dish_id === replaces) : undefined;
     // They chose it knowing the price, so the earlier limit no longer applies.
     if (state.limits.maxTotal !== undefined && dish.price * quantity > state.limits.maxTotal) delete state.limits.maxTotal;
-    await addOrExplain(dish, quantity);
+    await addOrExplain(dish, quantity, old && { replaces: old.dish_id, intro: `I took out ${old.name}. ` });
   }
 
   // ---- commands ----
@@ -346,31 +425,55 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     id: line.dish_id, name: line.name, price: line.unit_price, spice: line.spice_level, eta: 0, rating: 0, jain: false, restaurantId: "", restaurant: "",
   });
 
-  async function swap(command: Extract<Command, { kind: "swap" }>): Promise<void> {
+  async function swap(command: Extract<Command, { kind: "swap" }>, pending: ChatState["pending"]): Promise<void> {
+    const word = { less_spicy: "less spicy", spicier: "spicier", cheaper: "cheaper", faster: "faster" }[command.by];
+    if (!command.target && pending?.kind === "pick" && state.shown.length > 1 && !pending.replaces) {
+      // Nothing is chosen yet, so "the cheaper one" means the cheapest of the options on screen.
+      const size = (d: ShownDish) => ({ less_spicy: d.spice, spicier: -d.spice, cheaper: d.price, faster: d.eta })[command.by];
+      const best = [...state.shown, ...(state.more ?? [])].sort((a, b) => size(a) - size(b) || b.rating - a.rating)[0]!;
+      showOptions([best, ...state.shown.filter((d) => d.id !== best.id)].slice(0, MAX_OPTIONS), pending.quantity, { suggested: best.id, all: state.more });
+      return say(`Of these, ${best.name} from ${best.restaurant} is the best match: ₹${best.price}, ${best.eta} minutes, spice ${best.spice} of 5. Shall I add it?`);
+    }
     const line = await findLine(command.target);
     if (!line) return;
     const cart = await getCart();
-    const better = (d: { price: number; spice: number }) =>
-      command.by === "cheaper" ? d.price < line.unit_price : command.by === "spicier" ? d.spice > line.spice_level : d.spice < line.spice_level;
+    const eta = cart.eta_minutes ?? 0;
+    const better = (d: { price: number; spice: number; eta: number }) =>
+      command.by === "faster" ? d.eta < eta : command.by === "cheaper" ? d.price < line.unit_price : command.by === "spicier" ? d.spice > line.spice_level : d.spice < line.spice_level;
     const menu = cart.restaurant ? await call("get_menu", { restaurant_id: cart.restaurant.id }) : null;
     let options: ShownDish[] = [];
-    if (menu?.ok) {
+    let kind: string | undefined;
+    const kinds = new Map<string, string>();
+    // A kitchen sends everything together, so swapping one of several dishes would not make it faster.
+    if (menu?.ok && (command.by !== "faster" || cart.items.length === 1)) {
+      for (const d of menu.data.dishes) kinds.set(d.id, d.veg_type);
+      kind = kinds.get(line.dish_id);
       const rest = menu.data.restaurant;
       options = menu.data.dishes.filter((d) => d.orderable && allowedByChat(d)).map((d) => ({
         id: d.id, name: d.name, price: d.price, spice: d.spice_level, eta: d.eta_minutes, rating: d.rating, jain: d.jain_friendly, restaurantId: rest.id, restaurant: rest.name,
       }));
     }
     const inCart = new Set(cart.items.map((i) => i.dish_id));
-    options = options.filter((d) => better(d) && !inCart.has(d.id)).sort((a, b) => b.rating - a.rating);
-    if (!options.length && cart.items.length === 1) {
+    options = options.filter((d) => better(d) && !inCart.has(d.id));
+    const only = cart.items.length === 1;
+    if (only && (command.by === "cheaper" || command.by === "faster")) {
+      // The same dish for less, or sooner, beats a different dish.
+      const same = await search({ query: line.name.replace(/ \(.*$/, ""), ...(command.by === "cheaper" ? { max_price: line.unit_price - 1 } : { max_eta_minutes: Math.max(0, eta - 1) }) });
+      const found = same.exact ? same.all.filter((d) => better(d) && !inCart.has(d.id)) : [];
+      if (found.length) options = found;
+      else if (command.by === "faster") options = (await search({ max_eta_minutes: Math.max(0, eta - 1) })).all.filter(better);
+    }
+    // Someone who chose meat gets meat again where possible.
+    const match = (d: ShownDish) => (kinds.has(d.id) && kinds.get(d.id) !== kind ? 1 : 0);
+    options.sort((a, b) => match(a) - match(b) || b.rating - a.rating);
+    if (!options.length && only && command.by !== "faster") {
       const bounds = command.by === "cheaper" ? { max_price: line.unit_price - 1 } : command.by === "spicier" ? { min_spice: line.spice_level + 1 } : { max_spice: line.spice_level - 1 };
       if (Object.values(bounds)[0]! >= 0 && Object.values(bounds)[0]! <= (command.by === "cheaper" ? Infinity : 5)) options = (await search(bounds)).dishes.filter(better);
     }
     const best = options[0];
-    const word = { less_spicy: "less spicy", spicier: "spicier", cheaper: "cheaper" }[command.by];
     if (!best) return say(`I could not find anything ${word} than ${line.name} that suits you.`);
-    state.shown = options.slice(0, MAX_OPTIONS);
-    const detail = command.by === "cheaper" ? `₹${best.price} instead of ₹${line.unit_price}` : `spice ${best.spice} instead of ${line.spice_level}`;
+    keep(options.slice(0, MAX_OPTIONS), options);
+    const detail = command.by === "faster" ? `${best.eta} minutes instead of ${eta}` : command.by === "cheaper" ? `₹${best.price} instead of ₹${line.unit_price}` : `spice ${best.spice} instead of ${line.spice_level}`;
     await addOrExplain(best, line.quantity, { replaces: line.dish_id, intro: `I swapped ${line.name} for ${best.name} (${detail}). ` });
   }
 
@@ -396,7 +499,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       if (r?.ok) {
         added++;
         state.focus = dish!.id;
-        emit({ type: "cart", cart: r.data });
+        showCart(r.data);
       } else {
         leftOut.push(item.name);
         why ||= (r && !r.ok ? r.error.message : dish?.blocked_reasons[0]?.message) ?? (dish ? "It does not fit what you told me in this chat." : "It is no longer on the menu.");
@@ -417,11 +520,11 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     const pending = state.pending;
     state.pending = undefined;
     if (pending?.kind === "repeat") return repeat(pending.past, pending.last, true);
-    if (pending?.kind === "replace_cart") return addOrExplain(pending.dish, pending.quantity, { replaceCart: true });
+    if (pending?.kind === "replace_cart") return addOrExplain(pending.dish, pending.quantity, { replaceCart: true, also: pending.also });
     if (pending?.kind === "pick") {
       const suggested = state.shown.find((d) => d.id === pending.suggested);
-      if (suggested) return pickDish(suggested, pending.quantity);
-      showOptions(state.shown, pending.quantity);
+      if (suggested) return pickDish(suggested, pending.quantity, pending.replaces);
+      showOptions(state.shown, pending.quantity, { replaces: pending.replaces, all: state.more });
       return say("Which one would you like? Tell me its number.");
     }
     if (pending?.kind !== "confirm") {
@@ -457,7 +560,38 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     state.pending = undefined;
     switch (command.kind) {
       case "no":
-        return say(pending?.kind === "confirm" ? "No problem, I have not ordered anything. Your cart is saved. What would you like to change?" : "Okay. What would you like instead?");
+        if (pending?.kind === "confirm") return say("No problem, I have not ordered anything. Your cart is saved. What would you like to change?");
+        if (pending?.kind === "replace_cart" || pending?.kind === "repeat") return say("Okay, your cart stays as it is. What would you like next?");
+        return say(pending ? "Okay. What would you like instead?" : "Okay, no problem. Tell me when you feel like eating something.");
+      case "thanks":
+      case "bye": {
+        const hello = command.kind === "thanks" ? "You're welcome!" : "Bye! Come back when you are hungry.";
+        if (pending?.kind !== "confirm") return say(hello);
+        state.pending = pending;
+        return say(`${hello} Your order is not placed yet. Say yes if you want me to place it.`);
+      }
+      case "unclear":
+        state.pending = pending; // nothing was said, so the last question still stands
+        return say(pending?.kind === "confirm" ? "Sorry, I did not get that. Shall I place the order? Please say yes or no." : "Sorry, I did not get that. Tell me a dish, or something like \"spicy under 300\".");
+      case "area": {
+        const r = await call("search_restaurants", {});
+        if (!r.ok) return say(r.error.message);
+        const { city } = r.data;
+        if (command.place.includes(city.toLowerCase())) return say(`Yes, I am finding food for you in ${city}. What would you like to eat?`);
+        const other = Object.keys(CITY_CENTRES).find((c) => command.place.includes(c.toLowerCase()));
+        return say(other ? `We deliver in ${other}, but your profile says ${city}, so I only show restaurants there. Change the city in your profile to order in ${other}.` : `Your profile says ${city}, so I only show restaurants there. We deliver in ${list(Object.keys(CITY_CENTRES))}.`);
+      }
+      case "eta": {
+        const cart = cartNow ?? (await getCart());
+        if (cart.eta_minutes === null) {
+          const r = await call("track_order", {});
+          if (!r.ok || r.data.status === "DELIVERED" || r.data.status === "CANCELLED") return say("Your cart is empty, so there is nothing to time yet. Every dish I show has its delivery time next to it. What would you like to eat?");
+          emit({ type: "order", order: r.data });
+          return say(`Your order from ${r.data.restaurant.name} is ${r.data.status.toLowerCase().replaceAll("_", " ")}. It was due about ${r.data.eta_minutes} minutes after you ordered.`);
+        }
+        const { within } = command;
+        return preview(!within ? `About ${cart.eta_minutes} minutes, counting the cooking and the ride. ` : cart.eta_minutes <= within ? `Yes, that fits in ${within} minutes. ` : `Not in ${within} minutes, sorry. Say "something faster" and I will look for one. `);
+      }
       case "greeting":
         return say("Hi, I am Genie. Tell me what you feel like eating, for example \"something spicy under 300 in 30 minutes\", and I will find dishes that are safe for you.");
       case "track": {
@@ -500,12 +634,17 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       case "pick": {
         const dish = command.index === -1 ? state.shown.at(-1) : state.shown[command.index - 1];
         if (!dish) return say(state.shown.length ? `Please pick a number from 1 to ${state.shown.length}.` : "I have not shown you any options yet. What would you like to eat?");
-        return pickDish(dish, pending?.kind === "pick" ? pending.quantity : 1);
+        return pending?.kind === "pick" ? pickDish(dish, pending.quantity, pending.replaces) : pickDish(dish, 1);
       }
       case "quantity": {
+        if (command.quantity < 0 || command.quantity > MAX_QUANTITY) {
+          if (pending?.kind !== "over_limit" || command.target || command.quantity < 0) return say(TOO_MANY);
+          state.limits.maxTotal = command.quantity; // they answered the question about the limit
+          return preview();
+        }
         if (!command.target && pending?.kind === "pick") {
           // Options are on screen and none is chosen, so "it" could be any of them.
-          showOptions(state.shown, command.quantity);
+          showOptions(state.shown, command.quantity, { replaces: pending.replaces, all: state.more });
           return say(`${command.quantity} of which one? Tell me its number.`);
         }
         const line = await findLine(command.target);
@@ -524,14 +663,30 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
         return cart.items.length ? preview(`I removed ${line.name}. `) : say(`I removed ${line.name}. Your cart is empty now. What would you like instead?`);
       }
       case "swap":
-        return swap(command);
+        return swap(command, pending);
+      case "others": {
+        if (pending?.kind === "replace_cart") {
+          // The dish they turned down was only offered. Their cart has nothing to do with it.
+          const rest = [...state.shown, ...(state.more ?? [])].filter((d) => d.id !== pending.dish.id);
+          if (!rest.length) return say("Okay, your cart stays as it is. What else are you in the mood for?");
+          showOptions(rest.slice(0, MAX_OPTIONS), pending.quantity, { all: rest, replaces: "" });
+          return say("Okay, your cart stays as it is. Here are the others.");
+        }
+        const line = pending?.kind === "pick" ? undefined : (await getCart()).items.find((i) => i.dish_id === state.focus);
+        let next = line ? [...state.shown, ...(state.more ?? [])].filter((d) => d.id !== line.dish_id) : (state.more ?? []);
+        if (line && !next.length) next = (await search({ query: line.name.replace(/ \(.*$/, "") })).all.filter((d) => d.id !== line.dish_id);
+        if (!next.length) return say("I have no more options for that. What else are you in the mood for?");
+        showOptions(next.slice(0, MAX_OPTIONS), line?.quantity ?? (pending?.kind === "pick" ? pending.quantity : 1), { all: next, replaces: line?.dish_id ?? (pending?.kind === "pick" ? pending.replaces : undefined) });
+        return say(line ? `Here are the others. Tell me a number and I will swap it for ${line.name}.` : "Here are some more. Tell me a number to add one.");
+      }
       case "another": {
         const inCart = new Set((await getCart()).items.map((i) => i.dish_id));
         const next = state.shown.find((d) => !inCart.has(d.id) && d.id !== state.focus);
         if (!next) return say("I have no more options for that. What else are you in the mood for?");
         const current = state.focus && inCart.has(state.focus) ? state.focus : undefined;
-        state.shown = [...state.shown.filter((d) => d.id !== next.id && d.id !== current)];
-        return addOrExplain(next, 1, current ? { replaces: current } : {});
+        const rest = [...state.shown, ...(state.more ?? [])].filter((d) => d.id !== next.id && d.id !== current);
+        keep(rest.slice(0, MAX_OPTIONS), rest);
+        return addOrExplain(next, cartNow?.items.find((i) => i.dish_id === current)?.quantity ?? 1, current ? { replaces: current } : {});
       }
     }
   }
@@ -613,7 +768,9 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
           await preview();
           return { value: null, finished: true };
         }
-        const error = await add(dish, a.quantity ?? quantity, { mode: a.mode, replaces: a.replaces_dish_id });
+        if (found) keep(found.dishes, found.all);
+        const replaces = a.replaces_dish_id ?? (cart.items.some((i) => i.dish_id === turnedDown) && turnedDown !== id ? turnedDown : undefined);
+        const error = await add(dish, a.quantity ?? quantity, { mode: a.mode, replaces });
         return error ? { value: neutral(error) } : { value: null, finished: true };
       }
       if (name === "view_cart") return { value: { items: (await getCart()).items.map((i) => ({ id: i.dish_id, name: i.name, quantity: i.quantity })) } };
@@ -629,7 +786,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       provider = reply.provider;
       if (!reply.calls.length) {
         const clean = checkModelText(reply.text, amounts);
-        if (found?.dishes.length) showNamed(found.dishes, clean, quantity);
+        if (found?.dishes.length) showNamed(found, clean, quantity);
         say(clean || (found?.dishes.length ? "Here is what I found. Tell me a number to pick one." : "Could you tell me a bit more about what you would like to eat?"));
         return provider;
       }
@@ -644,7 +801,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     }
 
     if (found?.dishes.length) {
-      await (found.exact ? (showOptions(found.dishes, quantity), say("Here is what I found. Tell me a number to pick one.")) : offer(found, "", quantity));
+      await (found.exact ? (showOptions(found.dishes, quantity, { all: found.all }), say("Here is what I found. Tell me a number to pick one.")) : offer(found, "", quantity));
       return provider ?? "rules";
     }
     return null;
@@ -653,21 +810,41 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
   // ---- one message ----
 
   const mode = deps.mode ?? "auto";
-  const command = parseCommand(text);
+  let command = parseCommand(text);
+  const canWait = (command?.kind === "swap" && !command.target) || (command?.kind === "eta" && command.within);
+  if (command && canWait && state.pending?.kind !== "pick" && (await getCart()).empty) {
+    // With nothing chosen yet, "less spicy" or "in 20 minutes" describes what to look for.
+    if (Object.keys(extractLimits(text).limits).length) command = null;
+  }
   if (command) {
     await runCommand(command);
     return emit({ type: "done", answeredBy: "code" });
   }
 
-  const wasOver = state.pending?.kind === "over_limit";
+  const before = state.pending;
   state.pending = undefined;
   const extracted = extractLimits(text);
+  if (extracted.badQuantity) {
+    say(TOO_MANY);
+    return emit({ type: "done", answeredBy: "code" });
+  }
   const newAllergens = (extracted.limits.excludeAllergens ?? []).some((a) => !state.limits.excludeAllergens?.includes(a));
   state.limits = mergeLimits(state.limits, extracted.limits);
   if (newAllergens && (await tightenCart())) return emit({ type: "done", answeredBy: "code" });
 
   const request = parseFoodRequest(extracted.rest);
-  if (wasOver && extracted.limits.maxTotal && !request.subject && !request.cuisine) {
+  const avoid = extracted.limits.excludeAllergens;
+  if (avoid && !request.cuisine && /^(?:safe|allergic|allergy)?$/.test(request.subject) && Object.keys(extracted.limits).length === 1 && !/\b(?:something|anything|kuch|food|show|find|order|get|give|want)\b/.test(tidy(text))) {
+    // Only an allergy was mentioned. Code says what happens with it, because a model could promise too much.
+    const unsure = avoid.filter((a) => !isKnownAllergen(a));
+    const cart = cartNow ?? (await getCart());
+    if (unsure.length) say(`I have no data on ${list(unsure.map(nice))}, so I will not order any dish for you in this chat rather than guess.`);
+    else await (cart.empty
+      ? say(`From now on I leave out every dish with ${list(avoid.map(nice))} in this chat. Add it to your profile to keep it for good. What would you like to eat?`)
+      : preview(`By our data, nothing in your cart has ${list(avoid.map(nice))}, and I will leave it out from now on. `));
+    return emit({ type: "done", answeredBy: "code" });
+  }
+  if ((before?.kind === "over_limit" || (before?.kind === "confirm" && !extracted.rest)) && extracted.limits.maxTotal && !request.subject && !request.cuisine) {
     await preview();
     return emit({ type: "done", answeredBy: "code" });
   }

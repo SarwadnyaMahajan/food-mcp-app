@@ -11,35 +11,74 @@ const NUMBER_WORDS: Record<string, number> = {
   ek: 1, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5,
 };
 const NUMBER = "\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|ek|teen|chaa?r|paa?nch";
+/** What people type as an amount, also when we cannot serve it, so the reply can say why. */
+const AMOUNT = NUMBER.replace("\\d{1,3}", "-?\\d{1,4}");
 const toNumber = (s: string): number => NUMBER_WORDS[s] ?? Number(s);
 const ORDINALS: Record<string, number> = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, fifth: 5, "5th": 5, sixth: 6, "6th": 6, last: -1, pehla: 1, pehli: 1, dusra: 2, dusri: 2, teesra: 3, teesri: 3 };
 
 export type Command =
   | { kind: "yes" } | { kind: "no" } | { kind: "track" } | { kind: "cancel_order" } | { kind: "view_cart" } | { kind: "clear_cart" }
-  | { kind: "preview" } | { kind: "greeting" } | { kind: "another" }
+  | { kind: "preview" } | { kind: "greeting" } | { kind: "thanks" } | { kind: "bye" } | { kind: "unclear" }
+  /** Swap to the next choice, or show the other choices. */
+  | { kind: "another" } | { kind: "others" }
+  /** How long the food in the cart takes. */
+  | { kind: "eta"; within?: number }
+  /** Whether we deliver to a place. */
+  | { kind: "area"; place: string }
   | { kind: "pick"; index: number } | { kind: "quantity"; quantity: number; target?: string } | { kind: "more"; quantity: number }
   | { kind: "usual"; restaurant?: string; last?: boolean } | { kind: "history"; question: HistoryQuestion }
   | { kind: "remember"; liking: "like" | "dislike"; what: string } | { kind: "forget"; what?: string }
-  | { kind: "remove"; target?: string } | { kind: "swap"; target?: string; by: "less_spicy" | "spicier" | "cheaper" };
+  | { kind: "remove"; target?: string } | { kind: "swap"; target?: string; by: "less_spicy" | "spicier" | "cheaper" | "faster" };
 
 const YES = /^(yes|yess+|y|yeah|yep|yup|ok|okay|sure|confirm(ed)?|correct|go ahead|do it|(yes |ok |okay )?(please )?(place|confirm) (it|the order|my order|this order|order)|order it|haan?( ?ji)?|ji haan?|theek hai|thik hai|kar do|order kar do|mangwa do)( please| bhai| do it| go ahead)?$/;
 const HINGLISH_YES = /^(?:(?:yes|haan?|ji|haan? ji|ji haan?|ok|okay|theek hai|thik hai|bilkul) )(?:bilkul )?(?:order )?(?:kar do|karo|kar dijiye|mangwa do|laga do|confirm kar do|place kar do|theek hai)$/;
-const NO = /^(no|nope|nah|nahi|nahin|not now|not yet|don'?t( order)?( it)?|stop|wait|mat karo|rehne do|no thanks?( you)?|never ?mind)$/;
+const NO = /^(no|nope|nah|nahi|nahin|not now|not yet|don'?t( order)?( it)?|stop|wait|mat karo|rehne do|no thanks?( you)?|never ?mind)( yaar| bhai)?$/;
 
 export const tidy = (text: string): string =>
   text.toLowerCase().replace(/[’`]/g, "'").replace(/[!?.,;:]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
 
+/** An emoji alone is an answer. Beside words, it is decoration. */
+function readEmoji(t: string): string {
+  const plain = t.replace(/[\u{1F3FB}-\u{1F3FF}\uFE0F]/gu, "");
+  const words = plain.replace(/👍|👌|✅|👎|❌|🙏/gu, " ").replace(/\s+/g, " ").trim();
+  if (words) return words;
+  if (/^(?:👍|👌|✅|\s)+$/u.test(plain)) return "yes";
+  if (/^(?:👎|❌|\s)+$/u.test(plain)) return "no";
+  return /^(?:🙏|\s)+$/u.test(plain) ? "thanks" : plain;
+}
+
+const HERE = "(?: here| to me| delivered| home)?";
+const IN_MINUTES = "(?:in|within|under) (\\d{1,3}) ?(min|mins|minutes?|hours?|hrs?)";
+const CAN_IT = [
+  new RegExp(`^(?:can|could|will) (?:i|we) (?:get|have) (?:it|this|that|them|(?:my|the) (?:order|food))${HERE} ${IN_MINUTES}$`),
+  new RegExp(`^(?:can|could|will) (?:you|it|this|that|they|(?:my|the) (?:order|food)) (?:deliver|send|bring|get|be|come|arrive|reach)(?: it| this| that| them)?${HERE} ${IN_MINUTES}$`),
+];
+const HOW_LONG = /^(?:how (?:long|much time|soon|fast)(?: (?:will|would|does|is|it|this|that|they|my|the|order|food|delivery|take|be|arrive|get|here|come|to|reach|deliver)){0,8}|when will (?:it|they|(?:my|the) (?:order|food)) (?:come|arrive|reach|be here|get here)|kitn[ai] (?:time|der)(?: (?:lagega|lagegi|mein|me|aayega|aayegi)){0,2}|(?:what(?:'s| is) the )?(?:eta|delivery time))$/;
+
 export function parseCommand(raw: string): Command | null {
-  const t = tidy(raw);
+  const t = readEmoji(tidy(raw));
+  if (!/[\p{L}\p{N}]/u.test(t)) return { kind: "unclear" };
   if (YES.test(t) || HINGLISH_YES.test(t)) return { kind: "yes" };
   if (NO.test(t)) return { kind: "no" };
   if (/^(hi+|hello|hey|namaste|help|what can you do|good (morning|afternoon|evening))( there| genie)*$/.test(t)) return { kind: "greeting" };
+  if (/^(?:(?:ok|okay|great|nice|cool|perfect) )?(?:thanks?|thank (?:you|u)|thx|shukriya|dhanyavaad|dhanyawad)(?: (?:so|very|much|a lot|again|genie|bhai|yaar)){0,3}$/.test(t)) return { kind: "thanks" };
+  if (/^(?:(?:ok|okay) )?(?:bye+|bye bye|good ?bye|good night|see (?:you|ya)|alvida|phir milenge)(?: (?:genie|later|bhai|soon)){0,2}$/.test(t)) return { kind: "bye" };
   if (/^(cancel|cancel it|cancel (my|the|this) (last )?order|(my |the )?order cancel( kar do| karo)?|please cancel (my|the) order)$/.test(t)) return { kind: "cancel_order" };
   if (/^(please )?(track( (it|my order|the order|order))?|where('s| is) (my|the) (order|food)( now)?|(what('s| is) the )?(order )?status( of my order)?|(mera )?(order|khana) (kahan|kaha) hai)$/.test(t)) return { kind: "track" };
   if (/^((show|view|see|check|open|what('s| is) in) )?(me )?(my |the )?cart( please)?$/.test(t)) return { kind: "view_cart" };
-  if (/^(empty|clear) (my |the )?cart$/.test(t)) return { kind: "clear_cart" };
+  if (/^(?:(?:what(?:'s| is) )?(?:the |my )?(?:total|bill)(?: amount| price| cost)?(?: now)?|how much (?:is (?:it|that|this|the total|my cart|my order)|(?:does|will) (?:it|that|this) cost)|kitna hua|kitne ka (?:hai|hua))$/.test(t)) return { kind: "view_cart" };
+  for (const re of CAN_IT) {
+    const m = t.match(re);
+    if (m) return { kind: "eta", within: Number(m[1]) * (m[2]!.startsWith("h") ? 60 : 1) };
+  }
+  if (HOW_LONG.test(t)) return { kind: "eta" };
+  const area = t.match(/^(?:(?:do|can|will|could) you (?:guys )?(?:deliver|send(?: food)?|come|order)|(?:is|are) (?:delivery|you) available) (?:to|in|at) (?!\d)([a-z][a-z ]{1,40})$/);
+  if (area) return { kind: "area", place: area[1]! };
+  if (/^(?:(?:empty|clear) (?:my |the )?cart|(?:remove|delete|clear) (?:everything|all|it all|all of (?:it|them)))$/.test(t)) return { kind: "clear_cart" };
   if (/^(checkout|check out|preview( order)?|order now|that'?s (all|it)|i'?m done|done)$/.test(t)) return { kind: "preview" };
-  if (/^(show me )?(something else|another( one)?|a different one|other options?|more options?|kuch aur( dikhao)?)( please)?$/.test(t)) return { kind: "another" };
+  if (/^(?:(?:no|nope|nahi) )?(?:show me )?(?:something else|another(?: one)?|a different one|kuch aur)(?: please)?$/.test(t)) return { kind: "another" };
+  if (/^(?:(?:no|nope|nahi) )?(?:not (?:this|that)(?: one)?|i (?:don't|do not) (?:want|like) (?:this|that|it)(?: one)?|(?:yeh|ye) (?:wala )?nahi)$/.test(t)) return { kind: "others" };
+  if (/^(?:(?:no|nope|nahi) )?(?:(?:not|i (?:don't|do not) (?:want|like)) (?:this|that|it)(?: one)? )?(?:please )?(?:(?:show|give|suggest)(?: me)? (?:more|(?:some |the )?others)|(?:(?:show|give|suggest)(?: me)? )?(?:some |the |any )?(?:other|more|different) (?:ones|options?|dishes|choices)|(?:kuch aur|dusra|dusre) dikhao)(?: please)?$/.test(t)) return { kind: "others" };
 
   const past = parseHistory(t);
   if (past) return past;
@@ -57,15 +96,21 @@ export function parseCommand(raw: string): Command | null {
   if (more) return { kind: "more", quantity: toNumber(more[1]!) };
   if (/^(double it|make it double)$/.test(t)) return { kind: "quantity", quantity: 2 };
   const quantity =
-    t.match(new RegExp(`^(?:please |actually )?(?:make|change) (?:it|that|them|this|the (.+?)|(.+?))(?: to)? (${NUMBER})(?: plates?| portions?)?(?: please)?$`)) ??
-    t.match(new RegExp(`^(?:i(?:'d)? (?:want|need|like) |only |just )?()()(${NUMBER}) (?:of (?:it|them|those|these)|plates?|portions?|chahiye)(?: please)?$`)) ??
+    t.match(new RegExp(`^(?:please |actually )?(?:make|change) (?:it|that|them|this|the (.+?)|(.+?))(?: to)? (${AMOUNT})(?: plates?| portions?)?(?: please)?$`)) ??
+    t.match(new RegExp(`^(?:i(?:'d)? (?:want|need|like) |only |just )?()()(${AMOUNT}) (?:of (?:it|them|those|these)|plates?|portions?|chahiye)(?: please)?$`)) ??
+    t.match(new RegExp(`^(?:actually|only|just|sirf|bas) ()()(${AMOUNT})(?: please)?$`)) ??
     t.match(/^(?:isko|ise|inko)()() (ek|do|teen|chaa?r|paa?nch|\d+) (?:kar|bana) do$/);
-  if (quantity) {
+  // "make my budget 500" is a limit, not an amount of food.
+  if (quantity && !/\b(?:budget|limit|total)\b/.test(quantity[1] ?? quantity[2] ?? "")) {
     const word = quantity[3]!;
     return { kind: "quantity", quantity: word === "do" ? 2 : toNumber(word), target: quantity[1] || quantity[2] || undefined };
   }
 
-  const by = /\b(less spicy|milder|not so spicy|kam teekha)\b/.test(t) ? "less_spicy" : /\b(spicier|more spicy|zyada teekha)\b/.test(t) ? "spicier" : /\b(cheaper|less expensive|sasta)\b/.test(t) ? "cheaper" : null;
+  const by =
+    /\b(less spicy|least spicy|milder|mildest|not so spicy|kam teekha)\b|^(?:(?:it's|it is|that's|this is) )?too (?:spicy|hot|teekha)$/.test(t) ? "less_spicy"
+    : /\b(spicier|spiciest|more spicy|zyada teekha|aur teekha)\b|^(?:make it |i want it )?(?:extra|very) (?:spicy|teekha)$/.test(t) ? "spicier"
+    : /\b(cheaper|cheapest|less expensive|sasta|sasti|too (?:expensive|costly|pricey)|mehnga|mahanga|mehenga)\b/.test(t) ? "cheaper"
+    : /\b(faster|quicker|fastest|quickest|too slow|jaldi wala)\b|\btakes? too long$/.test(t) ? "faster" : null;
   if (by) {
     const swap = t.match(/^(?:please |can you )?(?:swap|replace|change|switch|exchange) (?:out )?(?:the |my |that |this )?(.+?) (?:for|with|to|by) /);
     if (swap) return { kind: "swap", by, target: /^(it|that|this)$/.test(swap[1]!) ? undefined : swap[1] };
@@ -85,7 +130,7 @@ const PERIODS: [RegExp, Period][] = [
 function parseHistory(t: string): Command | null {
   const usual = t.match(/^(?:(?:please )?(?:get me|give me|order|repeat|i want|i'll have|send) )?(?:my|the|your)? ?usual(?: order| wala)?(?: from (.+?))?(?: please)?$/);
   if (usual) return { kind: "usual", restaurant: usual[1]?.replace(/'s$/, "") };
-  if (/^(?:(?:repeat|order|reorder) (?:my |the )?last order(?: again)?|(?:the )?same (?:as|like) last time|same again|my last order again|(?:wahi )?pichl[ai] (?:baar )?(?:wala|wali)(?: order)?(?: kar do)?|wahi (?:wala|order)(?: kar do)?)(?: please)?$/.test(t)) return { kind: "usual", last: true };
+  if (/^(?:(?:repeat|order|reorder) (?:my |the )?last order(?: again)?|(?:the )?same (?:as|like) last time|same again|order again|my last order again|(?:wahi )?pichl[ai] (?:baar )?(?:wala|wali)(?: order)?(?: kar do)?|wahi (?:wala|order)(?: kar do)?)(?: please)?$/.test(t)) return { kind: "usual", last: true };
 
   const asks: [RegExp, HistoryQuestion["measure"]][] = [
     [/^how much (?:did|have|do) i (?:spend|spent)(?: on (?:food|orders))?(?: (.+))?$/, "spend"], [/^(?:maine )?kitna kharcha? (?:kiya|hua)(?: (.+))?$/, "spend"],
@@ -103,8 +148,11 @@ function parseHistory(t: string): Command | null {
 
 const FOOD_WORD = "(?!min|hour|hr|rs\\b|rupee|people|person|star|k\\b)[a-z]{3,}";
 
-/** Removes each phrase it understands and returns what is left, so the rest can be searched for. */
-export function extractLimits(raw: string): { limits: Limits; quantity?: number; rest: string } {
+/**
+ * Removes each phrase it understands and returns what is left, so the rest can be searched for.
+ * `badQuantity` means an amount was asked for that nobody can order, such as -5 or 100.
+ */
+export function extractLimits(raw: string): { limits: Limits; quantity?: number; badQuantity?: boolean; rest: string } {
   let t = ` ${raw.toLowerCase().replace(/[’`]/g, "'").replace(/,(?=\d{3}\b)/g, "").replace(/[!?.,;:]+(?=\s|$)/g, " ")} `;
   const limits: Limits = {};
   const allergens = new Set<string>();
@@ -126,8 +174,8 @@ export function extractLimits(raw: string): { limits: Limits; quantity?: number;
     if (n < 20) return false;
     limits.maxTotal = n;
   };
-  take(/\b(?:under|below|less than|maximum|max|up ?to|within|not more than|no more than|at most|budget(?: of| is)?|for)\s*(?:₹|rs\.?|inr)\s*(\d{2,6})\b(?:\s*(?:rupees|rs|bucks))?/g, money);
-  take(/\b(?:under|below|less than|maximum|max|up ?to|within|not more than|no more than|at most|budget(?: of| is)?)\s*(\d{2,6})\b(?:\s*(?:rupees|rs|bucks))?/g, money);
+  take(/\b(?:under|below|less than|maximum|max|up ?to|within|not more than|no more than|at most|(?:budget|limit)(?: of| is| to)?|for)\s*(?:₹|rs\.?|inr)\s*(\d{2,6})\b(?:\s*(?:rupees|rs|bucks))?/g, money);
+  take(/\b(?:under|below|less than|maximum|max|up ?to|within|not more than|no more than|at most|(?:budget|limit)(?: of| is| to)?)\s*(\d{2,6})\b(?:\s*(?:rupees|rs|bucks))?/g, money);
   take(/(?:₹|\brs\.?)?\s*(\d{2,6})\s*(?:rupees |rs |rupaye )?(?:se kam|ke andar|ke under|tak)\b(?: ka| ki| me| mein)?/g, money);
   take(/(?:₹|\brs\.?|\binr)\s*(\d{2,6})\b/g, money);
   take(/\b(\d{2,6})\s*(?:rupees|rupaye|bucks)\b/g, money);
@@ -178,16 +226,22 @@ export function extractLimits(raw: string): { limits: Limits; quantity?: number;
   if (allergens.size) limits.excludeAllergens = [...allergens].sort();
 
   let quantity: number | undefined;
+  let badQuantity = false as boolean;
   const count = (n: number) => {
     if (!Number.isInteger(n) || n < 1 || n > MAX_QUANTITY) return false;
     quantity ??= n;
   };
+  const refuse = () => void (badQuantity = true);
+  take(/(?<=\s)-\d+\b/g, refuse);
+  // Only where it can be an amount: "chicken 65" is a dish.
+  take(/^ (?:(?:please|order|get|give|add|send|i|want|need|me) )*(?:0|\d{3,}|5[1-9]|[6-9]\d) (?=[a-z]{3,})(?!min|hour|hr|rs\b|rupee|people|person)/g, refuse);
+  take(/\bfor (?:0|\d{3,}|5[1-9]|[6-9]\d) (?:people|persons?|of us|friends|guests)\b/g, refuse);
   // "do" is two at the start of a Hinglish order ("do biryani"), "give" at the end of one, and neither in "do you have".
   take(/^ (?:mujhe |humein |bhai )?do (?!you\b|the\b|they\b|not\b|any\b|that\b|this\b|have\b|some\b|your\b|people\b|anything\b|something\b)(?=[a-z]{3,})/g, () => count(2));
   take(new RegExp(`\\bfor (${NUMBER})(?: people| persons?| of us| friends)?\\b`, "g"), (m) => count(toNumber(m[1]!)));
   take(new RegExp(`\\b(${NUMBER})\\s*(?:x|plates? of|portions? of|orders? of)?\\s+(?=${FOOD_WORD})`, "g"), (m) => (/house|junction|hub|corner/.test(t.slice(Math.max(0, t.indexOf(m[0]!) - 12), t.indexOf(m[0]!))) ? false : count(toNumber(m[1]!))));
 
-  return { limits, quantity, rest: t.replace(/\s+/g, " ").trim() };
+  return { limits, quantity, ...(badQuantity && { badQuantity }), rest: t.replace(/\s+/g, " ").trim() };
 }
 
 const CUISINES: [RegExp, string][] = [
@@ -197,7 +251,7 @@ const CUISINES: [RegExp, string][] = [
 
 /** Words that say when, who or how to order, but not what. */
 const FILLER = new Set(
-  "order get give me us i i'm im am want need would like love have some something anything someone nice good tasty yummy great food khana khaana meal lunch dinner supper tonight today now please pls can could you your we my our for the a an of to from in at on and or with that this it is are be do kuch chahiye mujhe mangwa mangao dikhao bhai yaar ka ki ke hai office home party friends family people persons everyone hungry feel feeling craving quick quickly fast urgent asap whatever they recommend recommended best top popular show find suggest suggestion recommend search looking look options option what which any available really very just also actually maybe let's lets try place whole total order's deliver delivered delivery arrives than less more around about near nearby by kar karo do dijiye dedo mangwa mangao khilao mein tak wala wali sa si se hi bhi to toh na please abhi zara thoda order remember note rakhna rakho".split(" "),
+  "order add get give me us i i'm im am want need would like love have some something anything someone nice good tasty yummy great food khana khaana meal lunch dinner supper tonight today now please pls can could you your we my our for the a an of to from in at on and or with that this it is are be do kuch chahiye mujhe mangwa mangao dikhao bhai yaar ka ki ke hai office home party friends family people persons everyone hungry feel feeling craving quick quickly fast urgent asap whatever they recommend recommended best top popular show find suggest suggestion recommend search looking look options option what which any available really very just also actually maybe let's lets try place whole total order's deliver delivered delivery arrives than less more around about near nearby by kar karo do dijiye dedo mangwa mangao khilao mein tak wala wali sa si se hi bhi to toh na please abhi zara thoda order remember note rakhna rakho ok okay then too hmm accha acha phir instead change make budget limit".split(" "),
 );
 
 export type FoodRequest = { subject: string; cuisine?: string; restaurant?: string; browsing: boolean };
@@ -219,4 +273,20 @@ export function parseFoodRequest(rest: string): FoodRequest {
   // "without onion" stays whole, so the search can say it could not check for onion.
   const subject = words.filter((w) => !FILLER.has(w)).join(" ");
   return { subject, cuisine, restaurant, browsing };
+}
+
+/** "gulab jamun and 2 masala dosa" as separate dishes. Null when it is one request. */
+export function splitDishes(raw: string): { subject: string; quantity: number }[] | null {
+  const whole = new Set(parseFoodRequest(extractLimits(raw).rest).subject.split(" "));
+  const parts = raw
+    .toLowerCase()
+    .split(/\s*(?:,(?!\d)|\+|&|\band\b|\baur\b|\bplus\b)\s*/)
+    .map((part) => {
+      const { rest, quantity = 1 } = extractLimits(part);
+      return { subject: parseFoodRequest(rest).subject, quantity };
+    })
+    // Words the whole message did not count as food, such as "dairy" in "no peanuts and dairy", are not dishes.
+    .filter((p) => p.subject && p.subject.split(" ").every((w) => whole.has(w)))
+    .slice(0, 4);
+  return parts.length > 1 && !whole.has("without") ? parts : null;
 }

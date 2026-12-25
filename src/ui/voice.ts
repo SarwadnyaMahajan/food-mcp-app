@@ -9,8 +9,11 @@ const FORMATS = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
 export function useMic(onText: (text: string) => void, onProblem: (message: string) => void) {
   const [state, setState] = useState<"idle" | "recording" | "reading">("idle");
   const recorder = useRef<MediaRecorder | null>(null);
+  const dropped = useRef(false);
   const stop = useCallback(() => { if (recorder.current?.state === "recording") recorder.current.stop(); }, []);
-  useEffect(() => stop, [stop]);
+  /** Stops without sending anything. */
+  const cancel = useCallback(() => { dropped.current = true; stop(); }, [stop]);
+  useEffect(() => cancel, [cancel]);
 
   const start = useCallback(async () => {
     let stream: MediaStream;
@@ -27,6 +30,7 @@ export function useMic(onText: (text: string) => void, onProblem: (message: stri
     r.onstop = async () => {
       clearTimeout(limit);
       stream.getTracks().forEach((t) => t.stop());
+      if (dropped.current) return setState("idle");
       setState("reading");
       try {
         const res = await fetch("/api/voice/listen", { method: "POST", headers: { "content-type": r.mimeType || "audio/webm" }, body: new Blob(parts) });
@@ -40,11 +44,12 @@ export function useMic(onText: (text: string) => void, onProblem: (message: stri
       }
     };
     recorder.current = r;
+    dropped.current = false;
     r.start();
     setState("recording");
   }, [onText, onProblem]);
 
-  return { state, start, stop };
+  return { state, start, stop, cancel };
 }
 
 /** One player for the whole page. Phones only allow sound that began with a tap, so the tap on the microphone unlocks it. */

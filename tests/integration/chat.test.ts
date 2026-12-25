@@ -137,6 +137,116 @@ describe("ordering by chat, with no AI at all", () => {
     } else expect((await viewCart(db, p.user)).restaurant!.id).toBe(old);
     expect(await p.orders()).toBe(0);
   });
+  it("puts the chosen dish in place of the one they turned down", async () => {
+    const p = await person({ diet: "veg" });
+    await p.send("2 masala dosa");
+    const first = (await viewCart(db, p.user)).items[0]!;
+    const others = (await p.send("no not this one, show me others")).of("options")[0]!.dishes;
+    expect(others.map((d) => d.id)).not.toContain(first.dish_id);
+    await p.send("1");
+    expect((await viewCart(db, p.user)).items).toMatchObject([{ dish_id: others[0]!.id, quantity: 2 }]);
+    expect(await p.orders()).toBe(0);
+  });
+  it("never orders an amount nobody can order", async () => {
+    const p = await person({ diet: "veg" });
+    await p.send("masala dosa");
+    for (const t of ["-5 masala dosa", "0 masala dosa", "make it 100", "make it -2"]) expect((await p.send(t)).text).toContain("1 to 50");
+    expect((await viewCart(db, p.user)).items).toMatchObject([{ quantity: 1 }]);
+    await p.send("make it 50");
+    expect((await viewCart(db, p.user)).items).toMatchObject([{ quantity: 50 }]);
+  });
+  it("answers how much and how long about the cart, and still needs a yes", async () => {
+    const p = await person({ diet: "veg" });
+    await p.send("masala dosa under 300");
+    const line = (await viewCart(db, p.user)).items[0]!;
+    await p.send("make it 3");
+    const total = await p.send("what's in my cart?");
+    expect(total.text).toContain(`3 × ${line.name}`);
+    expect(total.text).toContain("₹300 limit");
+    await p.send("make it 1");
+    expect((await p.send("can i get it in 5 minutes")).text).toContain("Not in 5 minutes");
+    expect((await viewCart(db, p.user)).items).toMatchObject([{ dish_id: line.dish_id }]);
+    expect((await p.send("can i get it in 2 hours")).text).toContain("Yes, that fits");
+    expect(await p.orders()).toBe(0);
+  });
+  it("thanks, bye and ???? change nothing and keep the question open", async () => {
+    const p = await person({ diet: "veg" });
+    await p.send("masala dosa");
+    for (const t of ["thanks", "bye"]) expect((await p.send(t)).text).toContain("not placed yet");
+    expect((await p.send("????")).text).toContain("Shall I place the order?");
+    expect(await p.orders()).toBe(0);
+    await p.send("👍");
+    expect(await p.orders()).toBe(1);
+    expect((await p.send("thanks")).text).toBe("You're welcome!");
+    expect((await p.send("no")).text).toContain("no problem");
+  });
+  it("takes several dishes in one message, from one restaurant", async () => {
+    const p = await person({ diet: "veg", city: "Mumbai", budget: 5000 });
+    await p.send("2 masala dosa and 1 idli");
+    const cart = await viewCart(db, p.user);
+    expect(cart.items.map((i) => [i.name.replace(/ \(.*/, ""), i.quantity])).toEqual([["Masala Dosa", 2], ["Idli Sambar", 1]]);
+  });
+  it("asks which dish comes first when no restaurant has both", async () => {
+    const p = await person({ diet: "veg", city: "Bengaluru" });
+    const r = await p.send("gulab jamun and masala dosa");
+    expect(r.text).toContain("no single restaurant");
+    expect(r.of("options")[0]!.dishes.slice(0, 2).map((d) => d.name.replace(/ \(.*/, ""))).toEqual(["Gulab Jamun", "Masala Dosa"]);
+    expect((await viewCart(db, p.user)).empty).toBe(true);
+  });
+  it("adds from the kitchen already in the cart when it can", async () => {
+    const p = await person({ diet: "veg", city: "Mumbai", budget: 5000 });
+    const { searchRestaurants } = await import("@/core/search");
+    const { addToCart, getMenu } = await import("@/core/cart");
+    // A kitchen that sells idli, but not the idli that a plain search would pick.
+    const kitchen = (await searchRestaurants(db, p.user.profile, { query: "idli" })).restaurants.at(-1)!;
+    const other = (await getMenu(db, p.user, kitchen.id)).dishes.find((d) => d.orderable && !d.name.includes("Idli"))!;
+    await addToCart(db, p.user, { dishId: other.id });
+    expect((await p.send("add 1 idli too")).text).not.toContain("empty the cart");
+    const cart = await viewCart(db, p.user);
+    expect(cart.restaurant!.id).toBe(kitchen.id);
+    expect(cart.items).toMatchObject([{ dish_id: other.id }, { name: expect.stringContaining("Idli"), quantity: 1 }]);
+  });
+  it("picks the cheapest option on screen, and a cheaper swap is the same dish when there is one", async () => {
+    const p = await person({ diet: "veg" });
+    const shown = (await p.send("show me dosa")).of("options")[0]!.dishes;
+    const cheapest = (await p.send("the cheapest")).of("options")[0]!.dishes[0]!;
+    expect(cheapest.price).toBeLessThanOrEqual(Math.min(...shown.map((d) => d.price)));
+    await p.send("yes");
+    expect((await viewCart(db, p.user)).items).toMatchObject([{ dish_id: cheapest.id }]);
+    const q = await person({ diet: "nonveg", city: "Hyderabad" });
+    await q.send("chicken biryani");
+    const before = (await viewCart(db, q.user)).items[0]!;
+    await q.send("too expensive");
+    const after = (await viewCart(db, q.user)).items[0]!;
+    expect(after.unit_price).toBeLessThan(before.unit_price);
+    expect(after.name).toContain("Chicken Biryani");
+  });
+  it("answers about other cities from the profile, never from a model", async () => {
+    const m = scripted(["Yes, we deliver right here in Pune."]);
+    const p = await person({ diet: "veg", city: "Delhi" }, { providers: [m.provider] });
+    expect((await p.send("do you deliver to pune?")).text).toContain("your profile says Delhi");
+    expect((await p.send("do you deliver to delhi")).text).toContain("Yes");
+    expect((await p.send("do you deliver to mars")).text).toContain("only show restaurants there");
+    expect(m.prompts).toHaveLength(0);
+  });
+  it("answers an allergy question from the data and keeps the allergy", async () => {
+    const p = await person({ diet: "veg" });
+    expect((await p.send("is this safe for peanut allergy?")).text).toContain("leave out every dish with peanut");
+    expect((await p.state()).limits.excludeAllergens).toEqual(["peanut"]);
+    await p.send("masala dosa");
+    expect((await p.send("is it safe for peanut allergy?")).text).toContain("nothing in your cart has peanut");
+    expect((await viewCart(db, p.user)).exclude_allergens).toContain("peanut");
+    const q = await person({ diet: "veg" });
+    expect((await q.send("i have a sesame allergy")).text).toContain("no data on sesame");
+    expect(await p.orders()).toBe(0);
+  });
+  it("shows no two choices that look the same", async () => {
+    for (const [city, what] of [["Hyderabad", "show me chicken biryani"], ["Pune", "show me paneer"], ["Mumbai", "show me biryani"]] as const) {
+      const p = await person({ diet: "nonveg", city });
+      const dishes = (await p.send(what)).of("options")[0]!.dishes;
+      expect(new Set(dishes.map((d) => d.name + d.restaurantId)).size).toBe(dishes.length);
+    }
+  });
   it("applies a new allergy to food already in the cart", async () => {
     const p = await person({ city: "Bengaluru" });
     await p.send("veg manchurian");

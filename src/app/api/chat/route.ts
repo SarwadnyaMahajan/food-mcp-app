@@ -35,19 +35,22 @@ const Body = z.object({
   spoken: z.boolean().optional(),
 });
 
-/** The latest chat, so a refresh loses nothing. */
+/** One chat by id, or the latest one, so a refresh loses nothing. */
 export const GET = (req: Request) =>
   respond(async () => {
     const caller = await requireCaller(req);
     const db = await getDb();
+    const asked = new URL(req.url).searchParams.get("id");
+    if (asked !== null && !z.uuid().safeParse(asked).success) throw new DomainError("NOT_FOUND", "That chat does not exist.");
     const [latest] = await db
       .select({ id: conversations.id })
       .from(conversations)
-      .where(and(eq(conversations.userId, caller.userId), gt(conversations.lastActiveAt, new Date(Date.now() - 30 * DAY_MS))))
+      .where(and(eq(conversations.userId, caller.userId), asked ? eq(conversations.id, asked) : gt(conversations.lastActiveAt, new Date(Date.now() - 30 * DAY_MS))))
       .orderBy(desc(conversations.lastActiveAt))
       .limit(1);
+    if (asked && !latest) throw new DomainError("NOT_FOUND", "That chat does not exist.");
     const [history, cart, group, order] = await Promise.all([
-      latest ? db.select({ id: messages.id, role: messages.role, text: messages.text }).from(messages).where(eq(messages.conversationId, latest.id)).orderBy(asc(messages.id)).limit(200) : [],
+      latest ? db.select({ id: messages.id, role: messages.role, text: messages.text, at: messages.createdAt }).from(messages).where(eq(messages.conversationId, latest.id)).orderBy(asc(messages.id)).limit(200) : [],
       viewCart(db, caller),
       myGroup(db, caller),
       trackOrder(db, caller).catch((err: unknown) => {
