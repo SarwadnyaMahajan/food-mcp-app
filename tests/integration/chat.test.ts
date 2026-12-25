@@ -221,6 +221,45 @@ describe("ordering by chat, with no AI at all", () => {
     expect(after.unit_price).toBeLessThan(before.unit_price);
     expect(after.name).toContain("Chicken Biryani");
   });
+  it("shows the full menu of a restaurant named without its number", async () => {
+    // From a real chat: Genie offered Urban Junction, then said it does not exist.
+    const m = scripted(["I couldn't find a restaurant named Urban Junction."]);
+    const p = await person({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" }, { providers: [m.provider] });
+    const all = (await p.send("i wanna see the full menu")).of("choices")[0]!.choices;
+    expect(all.map((c) => c.label)).toContain("Urban Junction 109");
+    expect(all.map((c) => c.label)).not.toContain("Spice Junction 13"); // closed
+    const menu = (await p.send("urban junction")).of("options")[0]!.dishes;
+    expect(menu.length).toBeGreaterThan(5);
+    expect(new Set(menu.map((d) => d.restaurant))).toEqual(new Set(["Urban Junction 109"]));
+    const { checkDish } = await import("@/core/policy");
+    const rows = await db.select().from(dishes);
+    for (const d of menu) expect(checkDish(p.user.profile, rows.find((r) => r.id === d.id)!)).toEqual([]);
+    await p.send(String(menu.length));
+    expect((await viewCart(db, p.user)).items).toMatchObject([{ dish_id: menu.at(-1)!.id }]);
+    expect(m.prompts).toHaveLength(0);
+    expect(await p.orders()).toBe(0);
+  });
+  it("every choice in the restaurant list opens that restaurant", async () => {
+    const p = await person({ diet: "nonveg", city: "Bengaluru" });
+    for (const c of (await p.send("which restaurants are open")).of("choices")[0]!.choices) {
+      const r = await p.send(c.say);
+      expect(r.text).toContain(`menu of ${c.label}`);
+      expect(r.of("options")[0]!.dishes[0]!.restaurant).toBe(c.label);
+    }
+  });
+  it("reads names that contain food words, shared names, closed places and a dish at a place", async () => {
+    const p = await person({ diet: "veg", city: "Bengaluru" });
+    expect((await p.send("sweet corner menu")).text).toContain("menu of Sweet Corner 85");
+    expect((await p.send("dosa junction")).of("choices")[0]!.choices.map((c) => c.label).sort()).toEqual(["Dosa Junction 7", "Dosa Junction 97"]);
+    expect((await p.send("spice junction")).text).toContain("closed");
+    expect((await p.send("order from urban junction 7")).text).toContain("could not find");
+    expect((await p.send("chinese restaurants")).of("choices")[0]!.choices.every((c) => c.detail.startsWith("Chinese"))).toBe(true);
+    await p.send("2 masala dosa from sweet corner");
+    expect(await viewCart(db, p.user)).toMatchObject({ restaurant: { name: "Sweet Corner 85" }, items: [{ quantity: 2, name: expect.stringContaining("Masala Dosa") }] });
+    const cheap = (await p.send("something under 300 from sweet corner")).of("options")[0]!.dishes;
+    expect(cheap.every((d) => d.price <= 300)).toBe(true);
+    for (const t of ["anything but not from sweet corner", "how much did i spend at sweet corner"]) expect((await p.send(t)).text).not.toContain("menu of Sweet Corner");
+  });
   it("answers about other cities from the profile, never from a model", async () => {
     const m = scripted(["Yes, we deliver right here in Pune."]);
     const p = await person({ diet: "veg", city: "Delhi" }, { providers: [m.provider] });

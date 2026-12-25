@@ -89,7 +89,7 @@ export function parseCommand(raw: string): Command | null {
 
   const pick = t.match(/^(?:i(?:'ll| will)? (?:take|want|have) |give me |add |order )?(?:the )?(\w+)(?: (?:one|option|wala|wali))?(?: (?:please|chalega|chalegi|dedo|de do|dena|do|kar do))?$/);
   if (pick && Object.hasOwn(ORDINALS, pick[1]!)) return { kind: "pick", index: ORDINALS[pick[1]!]! };
-  const option = t.match(/^(?:i(?:'ll| will)? take |add )?(?:option|number|no|#) ?#?(\d)(?: please)?$/) ?? t.match(/^(\d)$/);
+  const option = t.match(/^(?:i(?:'ll| will)? take |add )?(?:option|number|no|#) ?#?(\d{1,2})(?: please)?$/) ?? t.match(/^(\d{1,2})$/);
   if (option) return { kind: "pick", index: Number(option[1]) };
 
   const more = t.match(new RegExp(`^(?:add )?(${NUMBER}) more(?: of (?:it|them|those|that))?(?: please)?$`)) ?? t.match(/^(ek) aur$/);
@@ -290,3 +290,9 @@ export function splitDishes(raw: string): { subject: string; quantity: number }[
     .slice(0, 4);
   return parts.length > 1 && !whole.has("without") ? parts : null;
 }
+
+const MENU_WORDS = new Set("menu menus card restaurant restaurants outlet outlets see full complete entire all have has does wanna open available list there them their serve sell items item dishes everything today what's whats who whose go check from".split(" "));
+/** What is left of a message about restaurants once the words about menus are gone. Empty means they want the menu itself. */
+export const foodBesideMenu = (subject: string) => subject.split(" ").filter((w) => w && !MENU_WORDS.has(w)).join(" ");
+/** "i wanna see the full menu", "which restaurants are open", "what all do you have". */
+export const asksForMenus = (text: string) => /\b(?:menus?|restaurants?|outlets?)\b|^what (?:all )?(?:do )?you (?:have|serve|sell)\b/.test(tidy(text));

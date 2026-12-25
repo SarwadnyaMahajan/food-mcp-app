@@ -59,8 +59,11 @@ export function Chat({ name }: { name: string }) {
     refreshList();
   }, [load, refreshList]);
   useEffect(() => {
+    const newest = bottom.current?.previousElementSibling as HTMLElement | null | undefined;
+    const room = newest?.closest(".log")?.clientHeight ?? 0;
+    // A message taller than the screen, such as a full menu, is read from its top.
     // Braces matter: newer browsers return a promise here, and React would call it as a cleanup function.
-    void bottom.current?.scrollIntoView({ block: "end" });
+    void (newest && newest.offsetHeight > room ? newest.scrollIntoView({ block: "start" }) : bottom.current?.scrollIntoView({ block: "end" }));
   }, [turns, busy]);
 
   useEffect(() => { busyNow.current = busy; }, [busy]);
@@ -126,6 +129,7 @@ export function Chat({ name }: { name: string }) {
       }
       else if (e.type === "tool") update((t) => ({ ...t, tools: [...(t.tools ?? []), e] }));
       else if (e.type === "options") update((t) => ({ ...t, options: e.dishes }));
+      else if (e.type === "choices") update((t) => ({ ...t, choices: e.choices }));
       else if (e.type === "preview") update((t) => ({ ...t, preview: e }));
       else if (e.type === "cart") setCart(e.cart);
       else if (e.type === "order") {

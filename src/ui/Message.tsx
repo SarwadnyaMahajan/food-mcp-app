@@ -8,7 +8,7 @@ import { clockTime } from "./time";
 export type ToolStep = Extract<ChatEvent, { type: "tool" }>;
 export type Turn = {
   id: string; role: "user" | "assistant" | "note"; text: string; at: string | number;
-  tools?: ToolStep[]; options?: ShownDish[]; preview?: { preview: Preview; second: boolean }; order?: Order; answeredBy?: string; failed?: boolean;
+  tools?: ToolStep[]; options?: ShownDish[]; choices?: Extract<ChatEvent, { type: "choices" }>["choices"]; preview?: { preview: Preview; second: boolean }; order?: Order; answeredBy?: string; failed?: boolean;
   spoken?: boolean; state?: "sending" | "sent" | "read";
 };
 
@@ -68,6 +68,11 @@ export function Message({ turn: t, live, busy, onSend }: { turn: Turn; live: boo
               </li>
             ))}
           </ol>
+        )}
+        {t.choices && (
+          <ul className="options choices">
+            {t.choices.map((c) => <li key={c.label}><button disabled={!ready} onClick={() => onSend(c.say)}><b>{c.label}</b><small>{c.detail}</small></button></li>)}
+          </ul>
         )}
         {!waiting && (
           <div className="meta">

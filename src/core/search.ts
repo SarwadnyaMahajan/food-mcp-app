@@ -4,6 +4,7 @@ import { conceptAliases, dishConcepts, dishes, restaurants } from "@/db/schema";
 import { RIDER_KMH } from "./constants";
 import { EARTH_RADIUS_KM, etaMinutes } from "./eta";
 import { isAllowed, isKnownAllergen } from "./policy";
+import { namedPlaces, placesIn } from "./places";
 import { normaliseAllergens, type Profile } from "./profile";
 
 export type SearchFilters = {
@@ -25,10 +26,12 @@ const RELAXABLE = ["max_price", "max_eta_minutes", "min_rating", "spice", "cuisi
 type Relaxable = (typeof RELAXABLE)[number];
 
 const DISHES_PER_RESTAURANT = 3;
+/** When someone names the restaurant, they want to see more of it. */
+const DISHES_WHEN_NAMED = 10;
 const MAX_RESTAURANTS = 10;
 
 const STOP_WORDS = new Set(
-  "a an and any are at am be can dish dishes find food for from get give good have i i'm im in is it kuch khana like me meal my near of on one or order please some something that the to too under want with within you your best nice tasty chahiye mujhe".split(" "),
+  "menu restaurant a an and any are at am be can dish dishes find food for from get give good have i i'm im in is it kuch khana like me meal my near of on one or order please some something that the to too under want with within you your best nice tasty chahiye mujhe".split(" "),
 );
 const NEGATIONS = new Set(["no", "without", "not", "bina", "except"]);
 
@@ -128,7 +131,7 @@ function etaSql(profile: Profile): SQL<number> {
   return sql<number>`ceil(${dishes.prepMinutes} + ${km} / ${RIDER_KMH}::float8 * 60)::int`;
 }
 
-async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parsed: ParsedQuery, relaxed: ReadonlySet<Relaxable>) {
+async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parsed: ParsedQuery, relaxed: ReadonlySet<Relaxable>, named: string[]) {
   const eta = etaSql(profile);
   const excluded = [...new Set([...normaliseAllergens(filters.excludeAllergens ?? []), ...parsed.excludedAllergens])];
   const blocked = [...new Set([...profile.allergens, ...excluded])];
@@ -153,6 +156,8 @@ async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parse
     if (maxSpice !== undefined) where.push(lte(dishes.spiceLevel, maxSpice));
   }
   if (filters.cuisine && !relaxed.has("cuisine")) where.push(ilike(restaurants.cuisine, likePattern(filters.cuisine.trim().slice(0, 60))));
+  const here = named.length > 0 && !relaxed.has("query");
+  if (here) where.push(inArray(restaurants.id, named));
   if (!relaxed.has("query")) {
     for (const ids of parsed.groups) where.push(dishesWithConcepts(ids));
     for (const word of parsed.words) {
@@ -189,7 +194,7 @@ async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parse
   const rows = await db
     .select()
     .from(ranked)
-    .where(lte(ranked.position, DISHES_PER_RESTAURANT))
+    .where(lte(ranked.position, here ? DISHES_WHEN_NAMED : DISHES_PER_RESTAURANT))
     .orderBy(...sort, asc(ranked.dishId))
     .limit(MAX_RESTAURANTS * DISHES_PER_RESTAURANT);
 
@@ -198,9 +203,9 @@ async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parse
 }
 
 export async function searchRestaurants(db: Db, profile: Profile, filters: SearchFilters = {}) {
-  const parsed: ParsedQuery = filters.query
-    ? await parseQuery(db, filters.query)
-    : emptyQuery();
+  const { found, rest } = filters.query ? namedPlaces(filters.query.slice(0, 200), await placesIn(db, profile.city)) : { found: [], rest: "" };
+  const named = found.map((p) => p.id);
+  const parsed: ParsedQuery = rest ? await parseQuery(db, rest) : emptyQuery();
 
   const active = RELAXABLE.filter((r) => {
     switch (r) {
@@ -209,7 +214,7 @@ export async function searchRestaurants(db: Db, profile: Profile, filters: Searc
       case "min_rating": return filters.minRating !== undefined;
       case "spice": return (filters.minSpice ?? filters.maxSpice ?? parsed.minSpice ?? parsed.maxSpice) !== undefined;
       case "cuisine": return !!filters.cuisine;
-      case "query": return parsed.groups.length + parsed.words.length > 0;
+      case "query": return parsed.groups.length + parsed.words.length + named.length > 0;
     }
   });
 
@@ -220,7 +225,7 @@ export async function searchRestaurants(db: Db, profile: Profile, filters: Searc
   let rows: Awaited<ReturnType<typeof runSearch>> = [];
   let relaxed: Relaxable[] = [];
   for (const attempt of attempts) {
-    rows = await runSearch(db, profile, filters, parsed, new Set(attempt));
+    rows = await runSearch(db, profile, filters, parsed, new Set(attempt), named);
     relaxed = attempt;
     if (rows.length) break;
   }

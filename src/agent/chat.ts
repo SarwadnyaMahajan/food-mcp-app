@@ -3,6 +3,7 @@ import type { ModelMessage } from "ai";
 import { and, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { answerHistory, usualOrder } from "@/core/history";
+import { placesIn } from "@/core/places";
 import { parseQuery } from "@/core/search";
 import { forgetTaste, rememberTaste } from "@/core/tastes";
 import type { Caller } from "@/core/tokens";
@@ -94,6 +95,7 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
           const q = await parseQuery(db, subject);
           return { unknown: q.words, unchecked: q.unchecked };
         },
+        places: () => placesIn(db, caller.profile.city),
         memory: {
           usual: (q) => usualOrder(db, caller.userId, q),
           history: (q) => answerHistory(db, caller.userId, q),

@@ -131,3 +131,18 @@ it("can be seeded twice without changing the catalogue", async () => {
   expect(await db.$count(dishes)).toBe(3000);
   expect(await db.$count(restaurants)).toBe(120);
 });
+
+describe("restaurants by name, for our chat and for outside assistants", () => {
+  const who = profile("nonveg", "Bengaluru");
+  it.each(["Urban Junction", "urban junction 109 menu", "Sweet Corner", "dosa co", "Sweet Corner's menu"])("finds %s", async (query) => {
+    const r = await run(who, { query });
+    const base = query.toLowerCase().replace(/'s|menu|\d+/g, "").trim();
+    expect(r.exact_match).toBe(true);
+    expect(r.restaurants.every((x) => x.name.toLowerCase().startsWith(base))).toBe(true);
+    expect(r.dishes.length).toBeGreaterThan(3);
+  });
+  it("still needs the dish to match, and does not swap in another branch", async () => {
+    expect((await run(who, { query: "masala dosa sweet corner" })).dishes.every((d) => d.name.includes("Masala Dosa"))).toBe(true);
+    expect((await run(who, { query: "urban junction 52" })).exact_match).toBe(false);
+  });
+});

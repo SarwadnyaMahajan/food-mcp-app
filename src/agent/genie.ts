@@ -5,8 +5,9 @@ import { inputs, type ToolName } from "@/mcp/schemas";
 import { romanise } from "./hindi";
 import { runModel, type Breaker, type ModelUse, type Provider } from "./llm";
 import { CITY_CENTRES, MAX_QUANTITY } from "@/core/constants";
+import { namedPlaces, type Place } from "@/core/places";
 import { isKnownAllergen } from "@/core/policy";
-import { extractLimits, parseCommand, parseFoodRequest, splitDishes, tidy, type Command } from "./parse";
+import { asksForMenus, extractLimits, foodBesideMenu, parseCommand, parseFoodRequest, splitDishes, tidy, type Command } from "./parse";
 import { mergeLimits, type ChatState, type ShownDish, type Wanted } from "./state";
 import type { CallTool, ToolError, ToolResult } from "./tools";
 
@@ -19,6 +20,8 @@ export type ChatEvent =
   | { type: "tool"; name: ToolName; ok: boolean; code?: string; ms: number }
   | { type: "text"; text: string }
   | { type: "options"; dishes: ShownDish[] }
+  /** Things to choose from that are not dishes. A tap sends `say` as a message. */
+  | { type: "choices"; choices: { label: string; detail: string; say: string }[] }
   | { type: "cart"; cart: Cart }
   | { type: "preview"; preview: Preview; second: boolean }
   | { type: "order"; order: Order }
@@ -29,6 +32,8 @@ export type GenieDeps = {
   emit: (event: ChatEvent) => void;
   /** Which food words our ontology does not know. With none, no LLM is needed. */
   check: (subject: string) => Promise<{ unknown: string[]; unchecked: string[] }>;
+  /** Every restaurant in this person's city, open or not. */
+  places: () => Promise<Place[]>;
   /** This person's own past orders and saved tastes. The user id is fixed by the session. */
   memory: {
     usual: (q: { restaurant?: string; last?: boolean }) => Promise<Usual | null>;
@@ -287,7 +292,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
   }
 
   /** Puts the dishes the model named first, so "the first one" means the same in the text and on the screen. */
-  function showNamed({ dishes, all }: Found, reply: string, quantity: number) {
+  function showNamed({ dishes, all }: Pick<Found, "dishes" | "all">, reply: string, quantity: number) {
     let said = reply.toLowerCase();
     const position = new Map<string, number>();
     // Longest first, and each match is blanked out, so "Mysore Masala Dosa" does not also count as "Masala Dosa".
@@ -313,6 +318,44 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       .filter((d) => words.every((w) => d.name.toLowerCase().includes(w)))
       .map((d): ShownDish => ({ id: d.id, name: d.name, price: d.price, spice: d.spice_level, eta: d.eta_minutes, rating: d.rating, jain: d.jain_friendly, restaurantId: id, restaurant: name }))
       .sort((a, b) => b.rating - a.rating)[0];
+  }
+
+  // ---- restaurants and menus, all in code ----
+
+  function choosePlace(places: Place[], intro: string) {
+    emit({ type: "choices", choices: places.map((p) => ({ label: p.name, detail: `${p.cuisine}, rated ${p.rating}`, say: `${p.name} menu` })) });
+    say(intro);
+  }
+
+  /** Everything this person can order at one restaurant. */
+  async function showMenu(place: Place, intro = "", limited = false): Promise<void> {
+    const menu = await call("get_menu", { restaurant_id: place.id });
+    if (!menu.ok) return say(menu.error.message);
+    const safe = menu.data.dishes.filter((d) => d.orderable && allowedByChat(d));
+    const { maxTotal = Infinity, maxEta = Infinity, minSpice = 0, maxSpice = 5 } = limited ? state.limits : {};
+    const asked = safe.filter((d) => d.price <= maxTotal && d.eta_minutes <= maxEta && d.spice_level >= minSpice && d.spice_level <= maxSpice);
+    if (safe.length && !asked.length) intro += "Nothing there meets those limits, so this is everything that is safe for you. ";
+    const fits = (asked.length ? asked : safe).sort((a, b) => b.rating - a.rating).map((d): ShownDish => ({
+      id: d.id, name: d.name, price: d.price, spice: d.spice_level, eta: d.eta_minutes, rating: d.rating, jain: d.jain_friendly, restaurantId: place.id, restaurant: place.name,
+    }));
+    if (!fits.length) return say(`${intro}Nothing on the menu of ${place.name} suits your diet and allergies. Shall we look somewhere else?`);
+    const hidden = menu.data.dishes.length - safe.length;
+    showOptions(fits, 1);
+    say(`${intro}Here ${asked.length && asked.length < safe.length ? "is what fits at" : "is the menu of"} ${place.name}, best rated first.${hidden ? ` I left out ${hidden} ${hidden === 1 ? "dish that does" : "dishes that do"} not suit your diet or allergies.` : ""} Tell me a number to add one.`);
+  }
+
+  /** The person named a restaurant. `food` is what they want from it, if they said. */
+  async function atNamedPlace(found: Place[], food: string, quantity: number, limited: boolean): Promise<void> {
+    const open = found.filter((p) => p.open);
+    if (!open.length) return say(`${found[0]!.name} is closed right now. What else would you like to eat?`);
+    if (food) {
+      for (const p of open) {
+        const dish = await atRestaurant(p.id, food);
+        if (dish) return addOrExplain(dish, quantity);
+      }
+    }
+    if (open.length > 1) return choosePlace(open, `There are ${open.length} places with that name near you. Whose menu would you like to see?`);
+    return showMenu(open[0]!, food ? `${open[0]!.name} has no ${food} that fits. ` : "", limited);
   }
 
   /** "gulab jamun and masala dosa": one restaurant that has them all, or the best of each to choose from. */
@@ -710,7 +753,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     const context = JSON.stringify({
       limits: { max_total: l.maxTotal, max_eta: l.maxEta, min_spice: l.minSpice, max_spice: l.maxSpice },
       cart: cart.items.map((i) => ({ id: i.dish_id, name: i.name, quantity: i.quantity, price: i.unit_price, spice: i.spice_level })),
-      last_shown: state.shown.map((d) => ({ id: d.id, name: d.name, restaurant: d.restaurant, price: d.price, spice: d.spice })),
+      last_shown: state.shown.slice(0, 10).map((d) => ({ id: d.id, name: d.name, restaurant: d.restaurant, price: d.price, spice: d.spice })),
       ...(deps.notes && { earlier_notes: deps.notes }),
     });
     const messages: ModelMessage[] = [...history, { role: "user", content: `${original}\n\n<app_state>${context}</app_state>` }];
@@ -743,7 +786,10 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
         return { value: { exact_match: found.exact, relaxed: found.relaxed, dishes: forModel(found.dishes) } };
       }
       if (name === "get_menu") {
-        const r = await call("get_menu", parsed.data as z.output<typeof inputs.get_menu>);
+        // Models pass a name, or make up an id, and then tell people the place does not exist.
+        const asked = (parsed.data as z.output<typeof inputs.get_menu>).restaurant_id;
+        const place = /^R\d+$/i.test(asked) ? undefined : namedPlaces(asked, await deps.places()).found[0];
+        const r = await call("get_menu", { restaurant_id: place?.id ?? asked });
         if (!r.ok) return { value: neutral(r.error) };
         const rest = r.data.restaurant;
         const dishes = r.data.dishes.filter((d) => d.orderable && allowedByChat(d)).sort((a, b) => b.rating - a.rating).slice(0, 10).map((d): ShownDish => ({
@@ -787,6 +833,10 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       if (!reply.calls.length) {
         const clean = checkModelText(reply.text, amounts);
         if (found?.dishes.length) showNamed(found, clean, quantity);
+        else if (new Set(state.shown.map(baseName).filter((n) => clean.toLowerCase().includes(n.toLowerCase()))).size > 1) {
+          // It talked about dishes from before, so show them again to choose from.
+          showNamed({ dishes: state.shown, all: state.more ?? [] }, clean, quantity);
+        }
         say(clean || (found?.dishes.length ? "Here is what I found. Tell me a number to pick one." : "Could you tell me a bit more about what you would like to eat?"));
         return provider;
       }
@@ -823,7 +873,10 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
 
   const before = state.pending;
   state.pending = undefined;
-  const extracted = extractLimits(text);
+  const places = await deps.places();
+  const named = namedPlaces(text, places);
+  // Without the restaurant's name, so "Dosa Junction 7" is neither a dosa nor seven of them.
+  const extracted = extractLimits(named.rest);
   if (extracted.badQuantity) {
     say(TOO_MANY);
     return emit({ type: "done", answeredBy: "code" });
@@ -843,6 +896,21 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       ? say(`From now on I leave out every dish with ${list(avoid.map(nice))} in this chat. Add it to your profile to keep it for good. What would you like to eat?`)
       : preview(`By our data, nothing in your cart has ${list(avoid.map(nice))}, and I will leave it out from now on. `));
     return emit({ type: "done", answeredBy: "code" });
+  }
+  const food = foodBesideMenu(request.subject);
+  // "Not from Sweet Corner" and "how much did I spend at Sweet Corner" name a restaurant without wanting its menu.
+  const aboutIt = named.found.length > 0 && !/\b(?:not|except|avoid|don't|never|other than|how|when|why|did)\b/.test(tidy(text));
+  if (aboutIt && (!food || !(await deps.check(food)).unknown.length || (/\bfrom\b/.test(tidy(text)) && !food.includes(" ")))) {
+    await atNamedPlace(named.found, food, extracted.quantity ?? 1, Object.keys(extracted.limits).some((l) => l !== "excludeAllergens"));
+    return emit({ type: "done", answeredBy: "code" });
+  }
+  if (asksForMenus(text) && !food && !request.restaurant && !Object.keys(extracted.limits).length) {
+    const inCart = (cartNow ?? (await getCart())).restaurant?.id;
+    const open = places.filter((p) => p.open && (!request.cuisine || p.cuisine === request.cuisine)).sort((a, b) => Number(b.id === inCart) - Number(a.id === inCart));
+    if (open.length) {
+      choosePlace(open, `Open near you now: ${open.length} ${request.cuisine ? `${request.cuisine} ` : ""}${open.length === 1 ? "restaurant" : "restaurants"}. Whose menu would you like to see?`);
+      return emit({ type: "done", answeredBy: "code" });
+    }
   }
   if ((before?.kind === "over_limit" || (before?.kind === "confirm" && !extracted.rest)) && extracted.limits.maxTotal && !request.subject && !request.cuisine) {
     await preview();

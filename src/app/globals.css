@@ -152,6 +152,10 @@ code.token { display: block; overflow-wrap: anywhere; background: var(--soft); b
 .options .num { white-space: nowrap; }
 .options small { grid-column: 2 / -1; color: var(--muted); }
 
+.choices button { grid-template-columns: minmax(0, 1fr); padding-inline: .5rem; }
+.choices b { color: var(--link); }
+.choices small { grid-column: 1; }
+
 /* The bill */
 .bill { width: 100%; background: var(--soft); border-radius: 6px; border-left: 4px solid var(--act); padding: .625rem .75rem; margin: .125rem 0 .5rem; display: grid; gap: .5rem; }
 .rows { width: 100%; border-collapse: collapse; }
