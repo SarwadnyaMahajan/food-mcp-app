@@ -22,3 +22,9 @@ Free hosting has no always-on process. Each status has a due time, so whoever lo
 
 ## 7. No free-form SQL from the model
 One wrong or injected query could show another person's orders or skip the allergy filter. Fixed, typed tools cannot.
+
+## 8. Race the models
+On free plans a single model sometimes takes many seconds. After 1.5 seconds we ask the next one too and use whichever finishes first. Models only suggest, so this cannot order twice. **The cost:** more free quota is used, and the losing answer is thrown away. **Reconsider if** we pay per token.
+
+## 9. Speech becomes text before anything else
+Voice has no path of its own. The text enters the chat like a typed message, so every rule and test already covers it. **Reconsider if** people want to interrupt Genie while it speaks, which needs a live audio connection.

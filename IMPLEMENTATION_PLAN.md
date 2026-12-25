@@ -364,6 +364,8 @@ Each of the 40 intents gets a hand-written answer key in `evals/cases.ts`, writt
 | 4 | Evals, fixes, chat summaries, Attack Lab, README and ARCHITECTURE drafts | 25 or more intents reported; no safety violations |
 | 5 | "Your usual", saved tastes and order lookup, voice and Hinglish, group orders, local load test, final docs, demo rehearsal | Incognito check passes; submission list complete |
 
+**Status, 25 Dec 2026:** days 1 to 5 are built, including voice, group orders, "your usual", saved tastes and data export and deletion. A person with a real voice still has to test the microphone. The next lines were written after day 4.
+
 **Status, 24 Dec 2026:** days 1 to 4 are built. The app runs on Vercel in Singapore, next to Neon, with real AI models and shared rate limits. Gemini's free plan allows 15 requests a minute per model; its daily limit is still unchecked, and so are ElevenLabs' limits. Not built from section 15: kill switches, data export and deletion, scheduled clean-up, and a secret scan in CI. Dish vectors were dropped: the food dictionary and the AI cover the same need.
 
 **Race tests** run on a full Postgres 18 from the `embedded-postgres` package, because the in-memory test database has one connection.

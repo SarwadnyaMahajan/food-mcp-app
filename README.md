@@ -8,7 +8,9 @@ Live: https://food-mcp-app.vercel.app
 
 1. Open the site and choose **Try it without an account**. You get your own guest profile: vegetarian, no peanuts, in Bengaluru.
 2. Type "something spicy under 300", then "make it two", then "yes".
-3. Open [Attack Lab](https://food-mcp-app.vercel.app/attack-lab) and press the button. It attacks our own server while you watch.
+3. Tap the microphone and say it in Hindi, English or a mix.
+4. Press **Order with friends** and open the link in a private window to add a dish as a friend.
+5. Open [Attack Lab](https://food-mcp-app.vercel.app/attack-lab) and press the button. It attacks our own server while you watch.
 
 For a test login, sign up with any made-up email. We do not verify addresses, and each account has its own cart and orders.
 
@@ -23,10 +25,13 @@ For a test login, sign up with any made-up email. We do not verify addresses, an
 | M5 Guardrails in code | Done. 14 live attacks in the Attack Lab |
 | M6 Evals | Done. Results below |
 | G1 Streaming with visible steps | Done |
-| G2 "Your usual" from past orders | Not built yet |
+| G2 "Your usual" from past orders | Done. Also "repeat my last order" and questions such as "how much did I spend this month?" |
 | G3 Live tracking pushed to the page | Done |
-| Hinglish | Common phrases by code, the rest by AI |
-| Voice, group orders | Not built yet |
+| Hindi and Hinglish | Common phrases by code, in Latin or Devanagari letters. The rest by AI |
+| Voice in and out | Done, with ElevenLabs. Tested with computer-made voices only |
+| Group orders | Done. Friends add through a link, only the host can order |
+| Saved tastes | Done. "Remember I love paneer" changes the order of results, never what is safe |
+| Your data | Download everything, or delete your account, on the profile page |
 
 How it is built and why: [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -89,8 +94,8 @@ What this taught us: code should overrule the AI on safety, but be careful about
 
 ```bash
 npm run eval -- --mode rules              # no key needed, a few seconds
-npm run eval -- --mode model              # AI reads every request, about 5 minutes on a free plan
-npm run eval -- --set unseen --mode auto  # our own requests, as shipped
+npm run eval -- --mode model              # one AI model reads every request, about 5 minutes on a free plan
+npm run eval -- --set unseen --mode auto  # our own requests, as shipped with every model
 npm run eval -- --report                  # rewrites the table above from saved runs
 ```
 
@@ -130,15 +135,25 @@ message -> hide personal details -> code understands it?  yes -> MCP tools
 ```
 
 - **Code first.** Yes, no, quantities, swaps, tracking and ordinary requests need no AI call.
-- **AI for the rest.** Two Gemini models, then Groq, then OpenRouter, all on free plans. One that stays silent for 8 seconds or fails is skipped for a while. With no keys at all, Genie still works from rules.
+- **AI for the rest.** Two Gemini models, then Groq, then OpenRouter, all on free plans. If one has not finished in 1.5 seconds, the next is asked as well and the first good answer wins. One that keeps failing is skipped for a while. With no keys at all, Genie still works from rules.
 - **The model cannot order.** It never sees a confirmation id, and `place_order` is not among its tools. Code places an order only when a "yes" follows a preview.
+- **Order questions are answered by code.** A model may choose the question, but code looks up the orders and writes the numbers.
+- **"Your usual" follows today's rules.** Dishes you can no longer eat, or that left the menu, are dropped and named.
 - **Long chats stay cheap.** Older messages are folded into a short note after the reply is sent. Limits and allergies never come from that note.
 - **The model's words are checked.** Sentences that claim an order was placed, or quote a price no tool returned, are removed.
+
+## Voice
+
+Tap the microphone, speak for up to 15 seconds, and Genie answers aloud. ElevenLabs turns speech into text, and that text then follows the same path as typed messages, with the same rules. An order above ₹2,000 needs its second yes typed, because a microphone can mishear.
+
+Voice uses ElevenLabs' free plan with no overage, so it cannot cost money. Daily caps, per person and in total, protect the quota. When they are reached, typing still works.
 
 ## Privacy
 
 - The saved diet, allergies, name, email and address are never sent to an AI model.
 - Phone numbers, emails, UPI ids, card numbers, Aadhaar, PAN and most addresses typed in chat are hidden before the text reaches a model, the logs or the database.
+- A voice recording goes to ElevenLabs before any hiding can happen. We do not store the recording.
+- Friends in a group order see the host's first name and cart, never their diet, allergies or address. A dish that is unsafe for the host is simply missing from the list, which a careful friend could notice.
 - This works by pattern, so a person's name or a loosely written address can still get through. Gemini's free plan may use what it receives to improve Google's products.
 
 ## Connect an MCP client
@@ -197,5 +212,5 @@ Longest preparation time in the order, plus straight-line distance at 25 km/h, r
 |---|---|
 | Building | Claude Code (Claude Opus) wrote most of the code, tests and documents, working from an agreed plan. Commits it helped with name it as co-author |
 | Direction | A person chose the problem scope, the zero-cost rule, the accounts and services, and approved each day's work and every push |
-| In the product | Gemini, Groq and OpenRouter models read messages the code does not understand, and write chat notes |
+| In the product | Gemini, Groq and OpenRouter models read messages the code does not understand, and write chat notes. ElevenLabs turns speech into text and replies into speech |
 | Not used | No AI judges the evals, checks the dataset answer key, or decides whether a dish is safe |
