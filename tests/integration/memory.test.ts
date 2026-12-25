@@ -140,6 +140,31 @@ describe("slow providers", () => {
     expect(Date.now() - started).toBeLessThan(2_000);
     expect(uses.map((u) => [u.provider, u.ok])).toEqual([["silent", false], ["next", true]]);
   });
+  it("asks the next one while a slow one is still thinking, and does not blame the loser", async () => {
+    const uses: ModelUse[] = [];
+    const breaker = createBreaker();
+    const failure = vi.spyOn(breaker, "failure");
+    const started = Date.now();
+    const r = await runModel([silent(), scripted(["hello"], "next").provider], breaker, ask, { hedgeMs: 50, onUse: (u) => uses.push(u) });
+    expect(r).toMatchObject({ provider: "next" });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    await new Promise((done) => setTimeout(done, 50)); // the loser stops a moment later
+    expect(failure).not.toHaveBeenCalled();
+    expect(uses.map((u) => u.provider)).toEqual(["next"]);
+  });
+  it("does not use a second provider when the first is quick", async () => {
+    const second = scripted(["b"], "second");
+    expect(await runModel([scripted(["a"], "first").provider, second.provider], createBreaker(), ask, { hedgeMs: 500 })).toMatchObject({ text: "a" });
+    expect(second.prompts).toHaveLength(0);
+  });
+  it("moves on at once after an error, and gives up when all have failed", async () => {
+    const started = Date.now();
+    const down = (name: string) => scripted([apiError(503)], name).provider;
+    expect(await quietly(() => runModel([down("a"), scripted(["b"], "b").provider], createBreaker(), ask))).toMatchObject({ text: "b" });
+    expect(await quietly(() => runModel([down("a"), down("b")], createBreaker(), ask))).toBeNull();
+    expect(await runModel([], createBreaker(), ask)).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
   it("stops trying when the message has used up its time", async () => {
     const m = scripted(["hello"]);
     expect(await runModel([m.provider], createBreaker(), ask, { deadline: Date.now() + 100 })).toBeNull();

@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { and, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
+import { answerHistory, usualOrder } from "@/core/history";
 import { parseQuery } from "@/core/search";
+import { forgetTaste, rememberTaste } from "@/core/tastes";
 import type { Caller } from "@/core/tokens";
 import type { Db } from "@/db/client";
 import { conversations, messages } from "@/db/schema";
@@ -18,7 +20,7 @@ const MOST_HISTORY = 12;
 const LEASE_MS = 90_000;
 
 export type ChatInput = { conversationId?: string; text: string; clientMessageId: string };
-export type ChatDeps = Pick<GenieDeps, "providers" | "breaker" | "mayUseModel" | "mode" | "onUse">;
+export type ChatDeps = Pick<GenieDeps, "providers" | "breaker" | "mayUseModel" | "mode" | "onUse" | "spoken">;
 
 async function openConversation(db: Db, caller: Caller, id: string | undefined) {
   const busyUntil = new Date(Date.now() + LEASE_MS);
@@ -88,9 +90,15 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
         mode: safe ? deps.mode : "rules",
         notes: conversation.summary,
         call: tools.call,
-        understands: async (subject) => {
+        check: async (subject) => {
           const q = await parseQuery(db, subject);
-          return q.words.length === 0 && q.unchecked.length === 0;
+          return { unknown: q.words, unchecked: q.unchecked };
+        },
+        memory: {
+          usual: (q) => usualOrder(db, caller.userId, q),
+          history: (q) => answerHistory(db, caller.userId, q),
+          remember: (words, liking) => rememberTaste(db, caller.userId, words, liking),
+          forget: (words) => forgetTaste(db, caller.userId, words),
         },
         emit: (event) => {
           if (event.type !== "text") return send(event);

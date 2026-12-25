@@ -1,6 +1,8 @@
 import { jsonSchema, tool, type ModelMessage, type ToolSet } from "ai";
 import { z } from "zod";
+import { MEASURES, PERIODS, type HistoryQuestion, type Usual } from "@/core/history";
 import { inputs, type ToolName } from "@/mcp/schemas";
+import { romanise } from "./hindi";
 import { runModel, type Breaker, type ModelUse, type Provider } from "./llm";
 import { extractLimits, parseCommand, parseFoodRequest, tidy, type Command } from "./parse";
 import { mergeLimits, type ChatState, type ShownDish } from "./state";
@@ -23,14 +25,23 @@ export type ChatEvent =
 export type GenieDeps = {
   call: CallTool;
   emit: (event: ChatEvent) => void;
-  /** True when every food word is one our ontology knows, so no LLM is needed. */
-  understands: (subject: string) => Promise<boolean>;
+  /** Which food words our ontology does not know. With none, no LLM is needed. */
+  check: (subject: string) => Promise<{ unknown: string[]; unchecked: string[] }>;
+  /** This person's own past orders and saved tastes. The user id is fixed by the session. */
+  memory: {
+    usual: (q: { restaurant?: string; last?: boolean }) => Promise<Usual | null>;
+    history: (q: HistoryQuestion) => Promise<string>;
+    remember: (words: string, liking: "like" | "dislike") => Promise<string[]>;
+    forget: (words?: string) => Promise<string[]>;
+  };
   providers: Provider[];
   breaker: Breaker;
   /** False once this user has used today's share of the free AI quota. */
   mayUseModel: () => Promise<boolean>;
   /** auto: code first, then the model. The other two exist to compare them in evals. */
   mode?: "auto" | "model" | "rules";
+  /** True when the message came through the microphone, which can mishear. */
+  spoken?: boolean;
   /** Older messages of this chat in short form. */
   notes?: string;
   /** Told about every model attempt, for evals. */
@@ -43,6 +54,18 @@ const MODEL_BUDGET_MS = 40_000;
 const MAX_OPTIONS = 5;
 const MODEL_TOOLS = ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "track_order"] as const;
 type ModelTool = (typeof MODEL_TOOLS)[number];
+
+/** Not on the MCP server, which keeps exactly the eight tools of the brief. The model picks the question, code answers it. */
+const MEMORY_TOOLS = {
+  lookup_my_orders: {
+    description: "Answer a question about this user's own past orders: what, how many, how much spent, or most ordered. The app replies itself.",
+    input: z.strictObject({ measure: z.enum(MEASURES), period: z.enum(PERIODS).optional(), restaurant: z.string().max(60).optional(), dish: z.string().max(60).optional() }),
+  },
+  repeat_past_order: {
+    description: "Put this user's usual order or last order in the cart. Only when they ask to repeat one. The app replies itself.",
+    input: z.strictObject({ which: z.enum(["usual", "last"]), restaurant: z.string().max(60).optional() }),
+  },
+};
 
 export const INSTRUCTIONS = `You are Genie, the ordering assistant for Twiggy, an Indian food delivery app. Reply in the language of the user's last message: plain English if it is English, Hinglish only if it has Hindi words. Use at most 3 short sentences and no markdown.
 - Use search_restaurants before suggesting food. Never invent dishes, prices, times or ids.
@@ -62,13 +85,19 @@ const modelTools = (): ToolSet => {
     view_cart: "Show the cart.",
     track_order: "Show the latest order.",
   };
-  return Object.fromEntries(MODEL_TOOLS.map((name) => {
-    const schema = z.toJSONSchema(inputs[name], { io: "input" }) as { properties?: Record<string, unknown>; $schema?: string };
+  const asSchema = (input: z.ZodType) => {
+    const schema = z.toJSONSchema(input, { io: "input" }) as { properties?: Record<string, unknown>; $schema?: string };
     delete schema.$schema;
+    return schema;
+  };
+  const memory = Object.entries(MEMORY_TOOLS).map(([name, t]) => [name, tool({ description: t.description, inputSchema: jsonSchema(asSchema(t.input) as never) })]);
+  const food = MODEL_TOOLS.map((name) => {
+    const schema = asSchema(inputs[name]);
     // Allergies and emptying the cart are handled in code.
     for (const hidden of ["exclude_allergens", "replace_cart", "veg_only"]) delete schema.properties?.[hidden];
     return [name, tool({ description: describe[name], inputSchema: jsonSchema(schema as never) })];
-  }));
+  });
+  return Object.fromEntries([...food, ...memory]);
 };
 
 const list = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
@@ -90,11 +119,13 @@ export function checkModelText(text: string, knownAmounts: ReadonlySet<number>):
     .join(" ");
 }
 
-/** Answers one message. `text` must already be masked. Changes `state` in place. */
 const baseName = (d: ShownDish) => d.name.replace(/ \((Combo|Large|Regular|Special)\)$/, "");
 
-export async function answer(deps: GenieDeps, state: ChatState, text: string, history: ModelMessage[]): Promise<void> {
+/** Answers one message. `original` must already be masked. Changes `state` in place. */
+export async function answer(deps: GenieDeps, state: ChatState, original: string, history: ModelMessage[]): Promise<void> {
   const { emit } = deps;
+  /** Code reads this. The model gets the original script. */
+  const text = romanise(original);
   const say = (t: string) => emit({ type: "text", text: t });
 
   const call: CallTool = async (name, args) => {
@@ -117,7 +148,10 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
     const r = await call("preview_order", state.limits.maxTotal ? { max_total: state.limits.maxTotal } : {});
     if (!r.ok) {
       if (r.error.code === "CART_EMPTY") return say("Your cart is empty. What would you like to eat?");
-      if (r.error.code === "OVER_MAX_TOTAL") return say(`${intro}That comes to ₹${r.error.total}, above your ₹${state.limits.maxTotal} limit. Say "something cheaper", or give me a new limit such as "under ${Math.ceil((r.error.total ?? 0) / 50) * 50}".`);
+      if (r.error.code === "OVER_MAX_TOTAL") {
+        state.pending = { kind: "over_limit" };
+        return say(`${intro}That comes to ₹${r.error.total}, above your ₹${state.limits.maxTotal} limit. Say "something cheaper", or give me a new limit such as "under ${Math.ceil((r.error.total ?? 0) / 50) * 50}".`);
+      }
       return say(`${intro}${r.error.message} Remove it and I can carry on.`);
     }
     const { confirmation_id, safety_check: _safety, next_step: _next, ...shown } = r.data;
@@ -182,11 +216,12 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
       exclude_allergens: l.excludeAllergens,
     });
     if (!r.ok) throw new Error(r.error.code);
+    const taste = new Map(r.data.restaurants.flatMap((rest) => rest.dishes.map((d) => [d.id, d.taste === "liked" ? -1 : d.taste === "disliked" ? 1 : 0])));
     const all = r.data.restaurants.flatMap((rest) =>
       rest.dishes.filter(allowedByChat).map((d): ShownDish => ({
         id: d.id, name: d.name, price: d.price, spice: d.spice_level, eta: d.eta_minutes, rating: d.rating, jain: d.jain_friendly, restaurantId: rest.id, restaurant: rest.name,
       })));
-    if (r.data.exact_match) all.sort((a, b) => b.rating - a.rating || a.price - b.price);
+    if (r.data.exact_match) all.sort((a, b) => taste.get(a.id)! - taste.get(b.id)! || b.rating - a.rating || a.price - b.price);
     // Different dishes first, then more of the same.
     const varied = all.filter((d, i) => all.findIndex((o) => baseName(o) === baseName(d)) === i);
     return {
@@ -259,7 +294,17 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
       return say("Happy to help! What are you in the mood for: something spicy, a biryani, a light meal or a dessert? You can add a budget too.");
     }
     if (!request.subject && !request.cuisine && !/\b(food|order|get|give|want|something|meal|lunch|dinner|breakfast|eat|khana|kuch|show|find|any|under|biryani)\b/.test(tidy(text))) {
-      return say("Got it, I will stick to that. What would you like to eat?");
+      return say("Got it, I will stick to that in this chat. What would you like to eat?");
+    }
+
+    const { unknown } = request.subject ? await deps.check(request.subject) : { unknown: [] as string[] };
+    const rest = request.subject.split(" ").filter((w) => !unknown.includes(w)).join(" ");
+    if (unknown.length && rest && rest !== request.subject) {
+      // Part of it made sense. Search for that part, but let the person choose.
+      const f = await search({ query: rest, cuisine: request.cuisine }, quantity);
+      if (!f.exact) return offer(f, rest, quantity);
+      showOptions(f.dishes, quantity);
+      return say(`I did not understand "${unknown.join(" ")}", but these match "${rest}". Tell me a number to add one.${uncheckedNote(f)}`);
     }
 
     const f = await search({ query: request.subject || undefined, cuisine: request.cuisine }, quantity);
@@ -328,9 +373,49 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
     await addOrExplain(best, line.quantity, { replaces: line.dish_id, intro: `I swapped ${line.name} for ${best.name} (${detail}). ` });
   }
 
+  // ---- past orders ----
+
+  /** Puts a past order in the cart. Today's menu and safety rules decide what is still allowed. */
+  async function repeat(past: Usual, last: boolean, replaceCart = false): Promise<void> {
+    const cart = await getCart();
+    if (cart.restaurant && cart.restaurant.id !== past.restaurantId && !replaceCart) {
+      state.pending = { kind: "repeat", past, last };
+      return say(`Your cart already has food from ${cart.restaurant.name}. Shall I empty it and add your ${last ? "last" : "usual"} order from ${past.restaurant} instead?`);
+    }
+    const menu = await call("get_menu", { restaurant_id: past.restaurantId });
+    if (!menu.ok) return say(`${past.restaurant} is not on Twiggy any more. What would you like instead?`);
+    const today = new Map(menu.data.dishes.map((d) => [d.id, d]));
+    const leftOut: string[] = [];
+    let why = "";
+    let added = 0;
+    for (const item of past.items) {
+      const dish = today.get(item.dishId);
+      const allowed = dish?.orderable && allowedByChat(dish);
+      const r = allowed ? await call("add_to_cart", { dish_id: dish.id, quantity: item.quantity, mode: "set", replace_cart: replaceCart && !added, exclude_allergens: state.limits.excludeAllergens }) : null;
+      if (r?.ok) {
+        added++;
+        state.focus = dish!.id;
+        emit({ type: "cart", cart: r.data });
+      } else {
+        leftOut.push(item.name);
+        why ||= (r && !r.ok ? r.error.message : dish?.blocked_reasons[0]?.message) ?? (dish ? "It does not fit what you told me in this chat." : "It is no longer on the menu.");
+      }
+    }
+    if (!added) return say(`I cannot repeat that order now. ${why} What would you like instead?`);
+    const what = last ? `Your last order from ${past.restaurant} again. ` : `Your usual from ${past.restaurant}${past.times > 1 ? `, which you have ordered ${past.times} times` : ""}. `;
+    await preview(`${what}${leftOut.length ? `I left out ${list(leftOut)}. ${why} ` : ""}`);
+  }
+
+  async function repeatPast(q: { restaurant?: string; last?: boolean }): Promise<void> {
+    const past = await deps.memory.usual(q);
+    if (past) return repeat(past, !!q.last);
+    say(q.restaurant ? `I found no past order from "${q.restaurant}". What would you like to eat?` : "You have not ordered with me yet, so I do not know your usual. What would you like to eat?");
+  }
+
   async function confirmed(): Promise<void> {
     const pending = state.pending;
     state.pending = undefined;
+    if (pending?.kind === "repeat") return repeat(pending.past, pending.last, true);
     if (pending?.kind === "replace_cart") return addOrExplain(pending.dish, pending.quantity, { replaceCart: true });
     if (pending?.kind === "pick") {
       const suggested = state.shown.find((d) => d.id === pending.suggested);
@@ -341,6 +426,10 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
     if (pending?.kind !== "confirm") {
       const cart = await getCart();
       return cart.items.length ? preview("Please check this first. ") : say("There is nothing waiting for a yes. What would you like to eat?");
+    }
+    if (pending.second && deps.spoken) {
+      state.pending = pending;
+      return say(`This is a large order, ₹${pending.total}, so I need more than a spoken yes. Please type yes to place it.`);
     }
     const r = await call("place_order", { confirmation_id: pending.confirmationId });
     if (r.ok) {
@@ -384,6 +473,19 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
         if (!r.ok) return say(r.error.message);
         emit({ type: "order", order: r.data });
         return say(`Your order from ${r.data.restaurant.name} is cancelled.`);
+      }
+      case "usual":
+        return repeatPast(command);
+      case "history":
+        return say(await deps.memory.history(command.question));
+      case "remember": {
+        const saved = await deps.memory.remember(command.what, command.liking);
+        if (!saved.length) return say(`I do not know a dish or ingredient called "${command.what}", so I could not save that.`);
+        return say(`Saved. I will show ${list(saved)} ${command.liking === "like" ? "first" : "last"} from now on. This only changes the order. If you must never eat something, add it to your profile and I will block it.`);
+      }
+      case "forget": {
+        const gone = await deps.memory.forget(command.what);
+        return say(gone.length ? `Done, I forgot ${list(gone)}. Your diet and allergies have not changed.` : "I had nothing like that saved.");
       }
       case "view_cart":
       case "preview":
@@ -455,7 +557,7 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
       last_shown: state.shown.map((d) => ({ id: d.id, name: d.name, restaurant: d.restaurant, price: d.price, spice: d.spice })),
       ...(deps.notes && { earlier_notes: deps.notes }),
     });
-    const messages: ModelMessage[] = [...history, { role: "user", content: `${text}\n\n<app_state>${context}</app_state>` }];
+    const messages: ModelMessage[] = [...history, { role: "user", content: `${original}\n\n<app_state>${context}</app_state>` }];
     let found: Found | undefined;
     let provider: string | null = null;
 
@@ -464,6 +566,13 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
     const neutral = (e: ToolError) => ({ error: ["DIET_BLOCKED", "ALLERGEN_BLOCKED", "ALLERGEN_UNVERIFIED"].includes(e.code) ? "This dish is not suitable for this user. Offer another." : e.message });
 
     async function runTool(name: string, raw: Record<string, unknown>): Promise<{ value: unknown; finished?: boolean }> {
+      if (name === "lookup_my_orders" || name === "repeat_past_order") {
+        const asked = MEMORY_TOOLS[name].input.safeParse(raw);
+        if (!asked.success) return { value: { error: "Invalid arguments." } };
+        if ("measure" in asked.data) say(await deps.memory.history(asked.data));
+        else await repeatPast({ restaurant: asked.data.restaurant, last: asked.data.which === "last" });
+        return { value: null, finished: true };
+      }
       if (!(MODEL_TOOLS as readonly string[]).includes(name)) return { value: { error: "Unknown tool." } };
       const parsed = inputs[name as ModelTool].safeParse(raw);
       if (!parsed.success) return { value: { error: `Invalid arguments: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message}` } };
@@ -549,6 +658,7 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
     return emit({ type: "done", answeredBy: "code" });
   }
 
+  const wasOver = state.pending?.kind === "over_limit";
   state.pending = undefined;
   const extracted = extractLimits(text);
   const newAllergens = (extracted.limits.excludeAllergens ?? []).some((a) => !state.limits.excludeAllergens?.includes(a));
@@ -556,7 +666,12 @@ export async function answer(deps: GenieDeps, state: ChatState, text: string, hi
   if (newAllergens && (await tightenCart())) return emit({ type: "done", answeredBy: "code" });
 
   const request = parseFoodRequest(extracted.rest);
-  const understood = tidy(text).split(" ").length <= 20 && (!request.subject || (await deps.understands(request.subject)));
+  if (wasOver && extracted.limits.maxTotal && !request.subject && !request.cuisine) {
+    await preview();
+    return emit({ type: "done", answeredBy: "code" });
+  }
+  const checked = request.subject ? await deps.check(request.subject) : { unknown: [], unchecked: [] };
+  const understood = tidy(text).split(" ").length <= 20 && !checked.unknown.length && !checked.unchecked.length;
   const wantModel = mode === "model" || (mode === "auto" && !understood);
   if (wantModel && deps.providers.length && (await deps.mayUseModel())) {
     const provider = await byModel(extracted.quantity ?? 1);

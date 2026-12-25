@@ -16,6 +16,8 @@ export type SearchFilters = {
   minSpice?: number;
   maxSpice?: number;
   excludeAllergens?: string[];
+  /** Saved likes and dislikes. They change the order, never what is allowed. */
+  tastes?: { liked: string[]; disliked: string[] };
 };
 
 /** Limits we may loosen to find a near miss, in this order. Diet, allergens and closed kitchens are never here. */
@@ -160,8 +162,11 @@ async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parse
   }
 
   const order = relaxed.has("max_eta_minutes") && !relaxed.has("max_price") ? "eta" : relaxed.has("max_price") ? "price" : "rating";
+  const { liked = [], disliked = [] } = filters.tastes ?? {};
+  // 1 disliked, 0 neutral, -1 liked. A dish that is both counts as disliked.
+  const taste = sql<number>`(case ${disliked.length ? sql`when ${dishesWithConcepts(disliked)} then 1` : sql`when false then 1`} ${liked.length ? sql`when ${dishesWithConcepts(liked)} then -1` : sql``} else 0 end)`;
   const orderSql =
-    order === "eta" ? sql`${eta} asc, ${dishes.id}` : order === "price" ? sql`${dishes.price} asc, ${dishes.id}` : sql`${dishes.rating} desc, ${dishes.price} asc, ${dishes.id}`;
+    order === "eta" ? sql`${eta} asc, ${dishes.id}` : order === "price" ? sql`${dishes.price} asc, ${dishes.id}` : sql`${taste} asc, ${dishes.rating} desc, ${dishes.price} asc, ${dishes.id}`;
 
   const ranked = db
     .select({
@@ -171,7 +176,7 @@ async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parse
       dishRating: sql<number>`${dishes.rating}`.as("dish_rating"),
       restaurantId: dishes.restaurantId, restaurantName: sql<string>`${restaurants.name}`.as("restaurant_name"), cuisine: restaurants.cuisine,
       restaurantRating: sql<number>`${restaurants.rating}`.as("restaurant_rating"), openHours: restaurants.openHours,
-      lat: restaurants.lat, lng: restaurants.lng, eta: eta.as("eta"),
+      lat: restaurants.lat, lng: restaurants.lng, eta: eta.as("eta"), taste: taste.as("taste"),
       position: sql<number>`row_number() over (partition by ${dishes.restaurantId} order by ${orderSql})`.as("position"),
     })
     .from(dishes)
@@ -180,7 +185,7 @@ async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parse
     .as("ranked");
 
   const sort =
-    order === "eta" ? [asc(ranked.eta)] : order === "price" ? [asc(ranked.price)] : [desc(ranked.dishRating), asc(ranked.price)];
+    order === "eta" ? [asc(ranked.eta)] : order === "price" ? [asc(ranked.price)] : [asc(ranked.taste), desc(ranked.dishRating), asc(ranked.price)];
   const rows = await db
     .select()
     .from(ranked)
@@ -224,6 +229,7 @@ export async function searchRestaurants(db: Db, profile: Profile, filters: Searc
     id: row.dishId, name: row.dishName, price: row.price, veg_type: row.vegType, jain_friendly: row.jainFriendly,
     spice_level: row.spiceLevel, allergens: [...new Set([...row.allergens, ...row.derivedAllergens])], rating: row.dishRating,
     eta_minutes: etaMinutes([row.prepMinutes], row, profile),
+    ...(row.taste ? { taste: row.taste > 0 ? ("disliked" as const) : ("liked" as const) } : {}),
   });
   const grouped = new Map<string, { id: string; name: string; cuisine: string; rating: number; open_hours: string; dishes: ReturnType<typeof describe>[] }>();
   for (const row of rows) {

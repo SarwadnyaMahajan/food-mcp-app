@@ -23,6 +23,8 @@ import { checkKey, misses, unsafe } from "./score";
 export type CaseResult = {
   id: number; text: string; outcome: Case["outcome"]; pass: boolean; violations: string[]; reason?: string;
   answeredBy: string[]; tools: number; blocked: number; askedNeedlessly: boolean; ms: number[]; modelMs: number[];
+  /** Tokens of the answers used, by model. An answer that lost the race is not counted, because it never reports its use. */
+  use?: Record<string, [number, number]>;
   modelCalls: number; failedCalls: number; inputTokens: number; outputTokens: number; transcript: string[];
 };
 export type RunFile = { set: string; mode: string; model: string | null; prompt: string; commit: string; date: string; results: CaseResult[] };
@@ -65,8 +67,10 @@ async function main() {
   const cases = (args.set === "unseen" ? unseen : sample).filter((c) => !ids || ids.includes(c.id));
   checkKey(cases);
 
-  // One pinned model, so a fallback cannot quietly mix into the score.
-  const provider = mode === "rules" ? undefined : providersFromEnv().find((p) => !args.provider || p.name === args.provider);
+  // As shipped, the whole chain runs. To judge one model it is pinned, so a fallback cannot quietly mix into the score.
+  const chain = mode === "auto" && !args.provider;
+  const providers = mode === "rules" ? [] : chain ? providersFromEnv() : providersFromEnv().filter((p) => !args.provider || p.name === args.provider).slice(0, 1);
+  const provider = providers[0];
   if (mode !== "rules" && !provider) throw new Error("No AI key found. Set one in .env, or use --mode rules.");
 
   const connection = await connectEmbedded();
@@ -91,6 +95,8 @@ async function main() {
       if (!u.ok) r.failedCalls++;
       r.inputTokens += u.inputTokens;
       r.outputTokens += u.outputTokens;
+      const [i, o] = (r.use ??= {})[u.model] ?? [0, 0];
+      r.use[u.model] = [i + u.inputTokens, o + u.outputTokens];
     };
 
     const say = async (text: string) => {
@@ -98,7 +104,7 @@ async function main() {
       const callsBefore = r.modelCalls;
       const settle = provider ? await reserve() : undefined;
       const started = performance.now();
-      await chat(db, caller, { conversationId, text, clientMessageId: randomUUID() }, { providers: provider ? [provider] : [], breaker, mayUseModel: async () => true, mode, onUse }, (e) => events.push(e as Event));
+      await chat(db, caller, { conversationId, text, clientMessageId: randomUUID() }, { providers, breaker, mayUseModel: async () => true, mode, onUse }, (e) => events.push(e as Event));
       const ms = Math.round(performance.now() - started);
       settle?.(r.modelCalls - callsBefore);
       (r.modelCalls > callsBefore ? r.modelMs : r.ms).push(ms);
@@ -167,7 +173,7 @@ async function main() {
     for (let c = queue.shift(); c; c = queue.shift()) {
       let r = await runCase(c);
       // A provider that was down says nothing about the agent, so such a case is run again, twice at most.
-      for (let again = 0; again < 2 && r.failedCalls; again++) {
+      for (let again = 0; again < 2 && r.failedCalls && !chain; again++) {
         await new Promise((done) => setTimeout(done, RETRY_WAIT_MS));
         r = await runCase(c);
       }
@@ -178,7 +184,7 @@ async function main() {
   await connection.close();
 
   results.sort((a, b) => a.id - b.id);
-  const model = provider && typeof provider.model !== "string" ? provider.model.modelId : null;
+  const model = providers.map((p) => (typeof p.model === "string" ? p.model : p.model.modelId)).join(", ") || null;
   const run: RunFile = {
     set: args.set!, mode, model, prompt: createHash("sha256").update(INSTRUCTIONS).digest("hex").slice(0, 8),
     commit: execSync("git rev-parse --short HEAD").toString().trim() + (execSync("git status --porcelain -- src").toString().trim() ? "+" : ""),

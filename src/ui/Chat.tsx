@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Cart, ChatEvent, Order, Preview } from "@/agent/genie";
 import type { ShownDish } from "@/agent/state";
 import { api } from "./api";
+import { GroupBox, type Group } from "./GroupBox";
+import { createSpeaker, useMic, type Speaker } from "./voice";
 
 type ToolStep = Extract<ChatEvent, { type: "tool" }>;
 type Turn = {
@@ -18,7 +20,9 @@ const TOOL_LABELS: Record<string, string> = {
 };
 const REFUSED: Record<string, string> = { OVER_MAX_TOTAL: "over your limit", RESTAURANT_CONFLICT: "one restaurant per order", NEEDS_RECONFIRMATION: "needs a second yes", CART_CHANGED: "the cart changed", CONFIRMATION_EXPIRED: "the preview expired" };
 const STATUSES = [["PLACED", "Placed"], ["ACCEPTED", "Accepted"], ["PREPARING", "Preparing"], ["OUT_FOR_DELIVERY", "Out for delivery"], ["DELIVERED", "Delivered"]] as const;
-const STARTERS = ["Something spicy under ₹300 in 30 minutes", "A light lunch", "Show me biryani for two", "Kuch meetha dikhao"];
+const starters = (hour = new Date().getHours()) => [
+  "Something spicy under ₹300 in 30 minutes", hour < 11 ? "A quick breakfast" : hour < 16 ? "A light lunch" : "Show me paneer for two", "Kuch meetha dikhao", "मसाला डोसा चाहिए",
+];
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const answeredBy = (by?: string) => (!by || by === "code" || by === "rules" ? "no AI used" : `with ${by}`);
@@ -65,17 +69,23 @@ export function Chat({ name }: { name: string }) {
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
+  const [group, setGroup] = useState<Group | null>(null);
+  const [voice, setVoice] = useState(false);
+  const speaker = useRef<Speaker | null>(null);
+  const busyNow = useRef(false);
   const conversation = useRef<string | null>(null);
   const bottom = useRef<HTMLLIElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api<{ conversation_id: string | null; messages: { id: number; role: "user" | "assistant"; text: string }[]; cart: Cart; order: Order | null }>("/api/chat")
+    api<{ conversation_id: string | null; messages: { id: number; role: "user" | "assistant"; text: string }[]; cart: Cart; group: Group | null; order: Order | null; voice: boolean }>("/api/chat")
       .then((d) => {
         conversation.current = d.conversation_id;
         setTurns(d.messages.map((m) => ({ id: String(m.id), role: m.role, text: m.text })));
         setCart(d.cart);
         setOrder(d.order);
+        setGroup(d.group);
+        setVoice(d.voice && !!navigator.mediaDevices && typeof MediaRecorder !== "undefined");
       })
       .catch((err: Error) => setNotice(err.message))
       .finally(() => setBusy(false));
@@ -85,15 +95,36 @@ export function Chat({ name }: { name: string }) {
     void bottom.current?.scrollIntoView({ block: "end" });
   }, [turns]);
 
-  const send = useCallback(async (text: string) => {
+  useEffect(() => { busyNow.current = busy; }, [busy]);
+  const code = group?.code;
+  useEffect(() => {
+    if (!code) return;
+    // Friends can change this cart at any time while a group order is open.
+    const timer = setInterval(() => {
+      if (document.hidden || busyNow.current) return;
+      api<{ cart: Cart; group: Group | null }>("/api/cart").then((d) => {
+        if (busyNow.current) return;
+        setCart(d.cart);
+        setGroup(d.group);
+      }, () => {});
+    }, 6_000);
+    return () => clearInterval(timer);
+  }, [code]);
+
+  const send = useCallback(async (text: string, spoken = false) => {
     const id = crypto.randomUUID();
+    let reply = "";
+    speaker.current?.quiet();
     setBusy(true);
     setNotice("");
     setTurns((t) => [...t, { id: `${id}-u`, role: "user", text }, { id, role: "assistant", text: "", tools: [] }]);
     const update = (change: (t: Turn) => Turn) => setTurns((all) => all.map((t) => (t.id === id ? change(t) : t)));
     const handle = (e: StreamEvent) => {
       if (e.type === "start") conversation.current = e.conversationId;
-      else if (e.type === "text") update((t) => ({ ...t, text: `${t.text} ${e.text}`.trim() }));
+      else if (e.type === "text") {
+        reply = `${reply} ${e.text}`.trim();
+        update((t) => ({ ...t, text: `${t.text} ${e.text}`.trim() }));
+      }
       else if (e.type === "tool") update((t) => ({ ...t, tools: [...(t.tools ?? []), e] }));
       else if (e.type === "options") update((t) => ({ ...t, options: e.dishes }));
       else if (e.type === "preview") update((t) => ({ ...t, preview: e }));
@@ -103,7 +134,7 @@ export function Chat({ name }: { name: string }) {
       else update((t) => ({ ...t, text: `${t.text} ${e.message}`.trim(), failed: true }));
     };
     try {
-      const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversation_id: conversation.current, text, client_message_id: id }) });
+      const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversation_id: conversation.current, text, client_message_id: id, spoken }) });
       if (!res.ok || !res.body) {
         const data = (await res.json().catch(() => null)) as { error?: { message: string } } | null;
         throw new Error(data?.error?.message);
@@ -117,6 +148,8 @@ export function Chat({ name }: { name: string }) {
         rest = lines.pop() ?? "";
         for (const line of lines) if (line) handle(JSON.parse(line) as StreamEvent);
       }
+      // A spoken question gets a spoken answer.
+      if (spoken && reply && conversation.current) void speaker.current?.say(conversation.current, reply);
     } catch (err) {
       handle({ type: "error", message: (err as Error).message || "I lost the connection. Please check your cart, then try again." });
     } finally {
@@ -124,6 +157,16 @@ export function Chat({ name }: { name: string }) {
       input.current?.focus();
     }
   }, []);
+
+  const mic = useMic(useCallback((text) => void send(text, true), [send]), setNotice);
+  function talk() {
+    if (mic.state === "recording") return mic.stop();
+    speaker.current ??= createSpeaker();
+    speaker.current.quiet();
+    speaker.current.unlock();
+    setNotice("");
+    void mic.start();
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -155,7 +198,7 @@ export function Chat({ name }: { name: string }) {
             <div className="starters">
               <h1>What are you craving, {name}?</h1>
               <p className="muted">I only suggest dishes that suit your profile, and I never order until you say yes.</p>
-              <div>{STARTERS.map((s) => <button key={s} className="btn" onClick={() => send(s)}>{s}</button>)}</div>
+              <div>{starters().map((s) => <button key={s} className="btn" onClick={() => send(s)}>{s}</button>)}</div>
             </div>
           ) : (
             <ol aria-live="polite">
@@ -201,8 +244,16 @@ export function Chat({ name }: { name: string }) {
           {notice && <p className="error" role="alert">{notice}</p>}
           <form onSubmit={submit}>
             <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={500} aria-label="Message Genie" placeholder="Try: something spicy under 300, no peanuts" autoComplete="off" />
+            {voice && (
+              <button type="button" className={`btn mic ${mic.state}`} disabled={(busy && mic.state === "idle") || mic.state === "reading"} onClick={talk} aria-label={mic.state === "recording" ? "Stop and send" : "Speak to Genie"}>
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  {mic.state === "recording" ? <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /> : <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>}
+                </svg>
+              </button>
+            )}
             <button className="btn main" disabled={busy || !draft.trim()}>Send</button>
           </form>
+          {voice && mic.state !== "idle" && <p className="muted mic-note" role="status">{mic.state === "recording" ? "Listening. Tap the square when you are done. ElevenLabs turns your voice into text, and we do not keep the recording." : "Reading what you said"}</p>}
         </div>
       </main>
       <aside className={`cart ${cartOpen ? "open" : ""}`} aria-label="Cart">
@@ -235,6 +286,7 @@ export function Chat({ name }: { name: string }) {
               </>
             )}
           </section>
+          <GroupBox group={group} names={new Map(cart?.items.map((i) => [i.dish_id, i.name]))} onChange={setGroup} />
         </div>
       </aside>
     </div>

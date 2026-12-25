@@ -9,7 +9,7 @@ const DIETS = [["veg", "Veg"], ["jain", "Jain"], ["eggetarian", "Eggetarian"], [
 const ALLERGENS = [["dairy", "Dairy"], ["gluten", "Gluten"], ["soy", "Soy"], ["peanut", "Peanut"], ["tree_nut", "Tree nuts"], ["egg", "Egg"], ["shellfish", "Shellfish"], ["fish", "Fish"]] as const;
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
-export function ProfileForm({ saved }: { saved: SavedProfile | null }) {
+export function ProfileForm({ saved, next = "/" }: { saved: SavedProfile | null; next?: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [place, setPlace] = useState<{ lat: number; lng: number } | null>(null);
@@ -38,7 +38,7 @@ export function ProfileForm({ saved }: { saved: SavedProfile | null }) {
         allergens: [...form.getAll("allergens"), ...String(form.get("other")).split(",").map((s) => s.trim()).filter(Boolean)],
         city: form.get("city"), budget: Number(form.get("budget")), address: form.get("address"), address_label: form.get("address_label"), ...place,
       });
-      window.location.assign("/");
+      window.location.assign(next);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

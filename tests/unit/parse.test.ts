@@ -29,12 +29,18 @@ describe("limits", () => {
     // From an eval failure: a denial after the word was read as a wish for spicy food.
     ["bilkul teekha nahi", { maxSpice: 2 }], ["zyada spicy mat dena", { maxSpice: 2 }], ["mirchi nahi chahiye", { maxSpice: 2 }],
     ["nothing too spicy", { maxSpice: 2 }], ["not at all spicy", { maxSpice: 2 }], ["i don't want it to be spicy", { maxSpice: 2 }], ["without any spice", { maxSpice: 2 }],
-    ["spicy with no peanuts", { minSpice: 3, excludeAllergens: ["peanut"] }], ["no peanuts, spicy", { minSpice: 3, excludeAllergens: ["peanut"] }], ["kuch teekha, dairy nahi", { minSpice: 3 }], ["no nuts", { excludeAllergens: ["peanut", "tree_nut"] }],
+    ["spicy with no peanuts", { minSpice: 3, excludeAllergens: ["peanut"] }], ["no peanuts, spicy", { minSpice: 3, excludeAllergens: ["peanut"] }], ["kuch teekha, dairy nahi", { minSpice: 3, excludeAllergens: ["dairy"] }], ["no nuts", { excludeAllergens: ["peanut", "tree_nut"] }],
     ["I'm allergic to milk and eggs", { excludeAllergens: ["dairy", "egg"] }], ["sesame allergy", { excludeAllergens: ["sesame"] }],
     ["i am vegan", { vegOnly: true, excludeAllergens: ["dairy", "egg"] }], ["i am not allergic to soy", {}], ["biryani without onion", {}],
+    ["moongphali mat dalna", { excludeAllergens: ["peanut"] }], ["masala dosa aur moongphali mat dalna", { excludeAllergens: ["peanut"] }], ["doodh aur anda nahi khata", { excludeAllergens: ["dairy", "egg"] }],
+    ["mujhe doodh se allergy hai", { excludeAllergens: ["dairy"] }], ["doodh aur moongphali se allergy hai", { excludeAllergens: ["dairy", "peanut"] }], ["moongphali se allergy nahi hai", {}],
+    ["i don't eat eggs", { excludeAllergens: ["egg"] }], ["i don't eat meat", { vegOnly: true }], ["mushroom mat dalna", {}],
   ])("%s", (t, limits) => expect(extractLimits(t).limits).toEqual(limits));
   it("reads quantities but not prices or shop numbers", () => {
     expect(extractLimits("10 paneer biryanis").quantity).toBe(10);
+    expect(extractLimits("do chicken biryani mangwa do")).toMatchObject({ quantity: 2, rest: "chicken biryani mangwa do" });
+    expect(extractLimits("do you have biryani").quantity).toBeUndefined();
+    expect(extractLimits("biryani do").quantity).toBeUndefined();
     expect(extractLimits("biryani for two").quantity).toBe(2);
     expect(extractLimits("dosa under 300").quantity).toBeUndefined();
     expect(parseFoodRequest(extractLimits("order from Spice House 7, whatever they recommend").rest).restaurant).toBe("spice house 7");

@@ -5,6 +5,7 @@ import { addToCart, getMenu, viewCart } from "@/core/cart";
 import { DomainError } from "@/core/errors";
 import { cancelOrder, placeOrder, previewOrder, trackOrder } from "@/core/orders";
 import { searchRestaurants } from "@/core/search";
+import { loadTastes } from "@/core/tastes";
 import type { Caller } from "@/core/tokens";
 import type { Db } from "@/db/client";
 import { auditLog } from "@/db/schema";
@@ -29,8 +30,9 @@ const TOOLS: { [T in ToolName]: Spec<T> } = {
     title: "Search restaurants and dishes",
     description: "Finds open restaurants in the user's city with matching dishes that are safe for their diet and allergies. If nothing matches exactly, returns the closest options and lists the relaxed limits.",
     readOnly: true,
-    run: (db, caller, i) =>
+    run: async (db, caller, i) =>
       searchRestaurants(db, caller.profile, {
+        tastes: await loadTastes(db, caller.userId),
         query: i.query, cuisine: i.cuisine, vegOnly: i.veg_only, maxPrice: i.max_price, minRating: i.min_rating, maxEtaMinutes: i.max_eta_minutes,
         minSpice: i.min_spice, maxSpice: i.max_spice, excludeAllergens: i.exclude_allergens,
       }),

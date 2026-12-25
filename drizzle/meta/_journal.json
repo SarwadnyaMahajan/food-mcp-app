@@ -29,6 +29,13 @@
       "when": 1798114674071,
       "tag": "0003_audit_and_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798217832760,
+      "tag": "0004_tastes_and_groups",
+      "breakpoints": true
     }
   ]
 }

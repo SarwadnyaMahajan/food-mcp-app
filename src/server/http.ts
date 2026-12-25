@@ -8,23 +8,29 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   RATE_LIMITED: 429,
   NOT_FOUND: 404,
   PROFILE_MISSING: 403,
+  VOICE_OFF: 503,
 };
 
 const MAX_BODY_BYTES = 4_096;
 
-/** Reads a small JSON body and stops as soon as it goes over the limit. */
-export async function readJson(req: Request): Promise<unknown> {
+/** Reads a body and stops as soon as it goes over the limit. */
+export async function readBytes(req: Request, most: number): Promise<Buffer<ArrayBuffer>> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   if (req.body) {
     for await (const chunk of req.body as unknown as AsyncIterable<Uint8Array>) {
       size += chunk.byteLength;
-      if (size > MAX_BODY_BYTES) throw new DomainError("INVALID_INPUT", "The request body is too large.");
+      if (size > most) throw new DomainError("INVALID_INPUT", "The request body is too large.");
       chunks.push(chunk);
     }
   }
+  return Buffer.concat(chunks);
+}
+
+export async function readJson(req: Request): Promise<unknown> {
+  const body = await readBytes(req, MAX_BODY_BYTES);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(body.toString("utf8"));
   } catch {
     throw new DomainError("INVALID_INPUT", "The request body must be valid JSON.");
   }

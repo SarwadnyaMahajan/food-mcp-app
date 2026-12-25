@@ -1,3 +1,4 @@
+import type { Usual } from "@/core/history";
 import type { MaskCounts } from "@/privacy/mask";
 
 /** Limits the user stated in this chat. Code applies them to every search, so the model does not have to remember. */
@@ -27,6 +28,9 @@ export type ShownDish = {
 export type Pending =
   | { kind: "confirm"; confirmationId: string; total: number; second: boolean }
   | { kind: "replace_cart"; dish: ShownDish; quantity: number }
+  | { kind: "repeat"; past: Usual; last: boolean }
+  /** The cart costs more than the limit, and Genie asked for a new one. A "yes" agrees to nothing here. */
+  | { kind: "over_limit" }
   /** `suggested` is set when Genie named one dish, so a plain "yes" can mean that one. */
   | { kind: "pick"; quantity: number; suggested?: string };
 

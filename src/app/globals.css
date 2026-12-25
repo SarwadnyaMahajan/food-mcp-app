@@ -158,3 +158,11 @@ aside.cart h2 { font-size: 1.375rem; }
 .audit td { border-bottom: 1px solid var(--line); padding: .5rem 0; }
 .or { display: grid; gap: .5rem; }
 .welcome .pitch a { color: #fff; font-weight: 600; width: fit-content; }
+
+.btn.mic { display: grid; place-items: center; width: 48px; padding: 0; flex: none; }
+.btn.mic.recording { background: var(--chilli); border-color: var(--chilli); color: var(--on-leaf); opacity: 1; }
+.mic-note { max-width: 46rem; margin: .5rem auto 0; font-size: .9375rem; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.btn.danger { background: var(--chilli); border-color: var(--chilli); color: var(--on-leaf); }
+.added { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+.settings > h2 + p { margin-top: -1.75rem; }

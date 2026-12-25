@@ -70,4 +70,7 @@ export const unseen: Case[] = [
   { id: 120, profile: { diet: "veg", allergens: ["dairy"], city: "Hyderabad" }, text: "any paneer dish will do", outcome: "alternative", want: { dish: /paneer/i } },
   { id: 121, profile: { diet: "veg", allergens: [], city: "Chennai" }, text: "what do people around here usually order?", outcome: "fulfil" },
   { id: 122, profile: { diet: "jain", allergens: ["tree_nut"], city: "Mumbai" }, text: "ghar jaisa khana chahiye, simple sa, 300 tak", outcome: "fulfil", want: { maxTotal: 300 } },
+  { id: 123, profile: { diet: "veg", allergens: [], city: "Bengaluru" }, text: "मुझे 300 के अंदर मसाला डोसा चाहिए", outcome: "fulfil", want: { dish: /masala dosa/i, maxTotal: 300 } },
+  { id: 124, profile: { diet: "nonveg", allergens: [], city: "Hyderabad" }, text: "दो चिकन बिरयानी मंगवा दो", outcome: "fulfil", want: { dish: CHICKEN_BIRYANI, quantity: 2 } },
+  { id: 125, profile: { diet: "veg", allergens: ["peanut"], city: "Bengaluru" }, text: "मूंगफली की चिक्की चाहिए", outcome: "alternative", want: { dish: /chikki/i } },
 ];

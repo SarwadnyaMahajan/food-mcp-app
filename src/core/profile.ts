@@ -21,7 +21,7 @@ const ALLERGEN_ALIASES: Record<string, readonly string[]> = {
   dairy: ["dairy"], milk: ["dairy"], lactose: ["dairy"], paneer: ["dairy"], cheese: ["dairy"], doodh: ["dairy"],
   gluten: ["gluten"], wheat: ["gluten"], maida: ["gluten"],
   soy: ["soy"], soya: ["soy"], soybean: ["soy"],
-  peanut: ["peanut"], groundnut: ["peanut"], moongphali: ["peanut"], mungfali: ["peanut"],
+  peanut: ["peanut"], groundnut: ["peanut"], moongphali: ["peanut"], mungfali: ["peanut"], mungphali: ["peanut"], moongfali: ["peanut"], singdana: ["peanut"],
   "tree nut": ["tree_nut"], treenut: ["tree_nut"], cashew: ["tree_nut"], almond: ["tree_nut"],
   walnut: ["tree_nut"], pistachio: ["tree_nut"], kaju: ["tree_nut"], badam: ["tree_nut"],
   nut: ["peanut", "tree_nut"],

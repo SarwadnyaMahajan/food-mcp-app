@@ -1,0 +1,61 @@
+import { DomainError } from "@/core/errors";
+
+/** The only file that talks to ElevenLabs. Audio is passed on and never stored by us. */
+
+const API = "https://api.elevenlabs.io/v1";
+const VOICE = "EXAVITQu4vr4xnSDxMaL"; // Sarah, a ready-made voice the free plan may use
+const LONGEST_SPOKEN = 280;
+
+export const voiceReady = () => !!process.env.ELEVENLABS_API_KEY;
+
+async function ask(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key) throw new DomainError("VOICE_OFF", "Voice is not available right now.", "Please type instead.");
+  let res: Response | null = null;
+  try {
+    res = await fetch(`${API}${path}`, { ...init, headers: { ...init.headers, "xi-api-key": key }, signal: AbortSignal.timeout(timeoutMs) });
+  } catch {}
+  if (res?.ok) return res;
+  // The body can repeat what was said, so only the status is logged.
+  console.error(JSON.stringify({ level: "warn", source: "voice", path: path.split("/")[1], status: res?.status ?? "no answer" }));
+  throw new DomainError("VOICE_OFF", "Voice is not available right now.", "Please type instead.");
+}
+
+/** Told that the speech is Hindi mixed with English, because automatic detection took some Hinglish for other languages. */
+export async function listen(audio: Blob): Promise<string> {
+  const form = new FormData();
+  form.set("file", audio, "speech");
+  form.set("model_id", "scribe_v3");
+  form.set("language_code", "hi");
+  form.set("secondary_language_codes", "en");
+  form.set("tag_audio_events", "false");
+  const data = (await (await ask("/speech-to-text", { method: "POST", body: form }, 12_000)).json()) as { text?: string };
+  return (data.text ?? "").trim();
+}
+
+/** Makes a reply pleasant to hear: no symbols or order ids, and not too long. */
+export function speakable(text: string): string {
+  const clean = text
+    .replace(/\[(?:PHONE|EMAIL|UPI|ADDRESS)_\d+\]/g, "your details")
+    .replace(/ ?Order [A-Za-z0-9_-]{8,}, ?/g, " ")
+    .replace(/₹\s?([\d,]+)/g, (_, n: string) => `${n.replaceAll(",", "")} rupees`)
+    .replace(/(\d+) × /g, "$1 ")
+    .replace(/\s+/g, " ").trim();
+  if (clean.length <= LONGEST_SPOKEN) return clean;
+  // The question at the end matters most, so it is always kept.
+  const sentences = clean.split(/(?<=[.!?])\s+/);
+  const last = sentences.at(-1)!.slice(0, LONGEST_SPOKEN);
+  let start = "";
+  for (const s of sentences.slice(0, -1)) {
+    if (start.length + s.length + last.length + 2 > LONGEST_SPOKEN) break;
+    start += `${s} `;
+  }
+  return start + last;
+}
+
+export async function speak(text: string): Promise<ReadableStream<Uint8Array>> {
+  const res = await ask(`/text-to-speech/${VOICE}/stream?output_format=mp3_22050_32`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, model_id: "eleven_flash_v2_5" }),
+  }, 10_000);
+  return res.body!;
+}

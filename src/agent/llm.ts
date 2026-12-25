@@ -12,6 +12,7 @@ export type ModelUse = { provider: string; model: string; ok: boolean; status?: 
 const FIRST_CHUNK_MS = 8_000;
 const TOTAL_MS = 20_000;
 const MIN_USEFUL_MS = 1_500;
+const HEDGE_MS = 1_500;
 
 /** Free tiers only, in order of preference. A provider without a key is left out. */
 export function providersFromEnv(env: NodeJS.ProcessEnv = process.env): Provider[] {
@@ -56,51 +57,92 @@ export function createBreaker() {
 }
 export type Breaker = ReturnType<typeof createBreaker>;
 
+type ModelInput = { instructions: string; messages: ModelMessage[]; tools?: ToolSet };
+type RunOptions = {
+  /** When this message must be done, as a time in milliseconds. */
+  deadline?: number;
+  onUse?: (use: ModelUse) => void;
+  firstChunkMs?: number;
+  /** How long to wait for one provider before also asking the next. */
+  hedgeMs?: number;
+};
+
+const LOST_RACE = new Error("another model answered first");
+
+async function askOne({ name, model }: Provider, breaker: Breaker, input: ModelInput, options: RunOptions, stop: AbortController): Promise<ModelStep | null> {
+  const started = Date.now();
+  const left = (options.deadline ?? Infinity) - started;
+  const used = { provider: name, model: typeof model === "string" ? model : model.modelId };
+  // The SDK's own first-chunk timer starts only after the provider answers, so a silent provider needs this one.
+  const timer = setTimeout(() => stop.abort(new Error("model stayed silent")), Math.min(options.firstChunkMs ?? FIRST_CHUNK_MS, left));
+  try {
+    const result = streamText({
+      model, ...input, maxRetries: 0, maxOutputTokens: 800, temperature: 0.2,
+      timeout: { totalMs: Math.min(TOTAL_MS, left) }, abortSignal: stop.signal,
+      onError: () => {}, // handled below
+    });
+    let text = "";
+    const calls: ModelCall[] = [];
+    for await (const part of result.stream) {
+      if (part.type === "text-delta" || part.type === "reasoning-delta" || part.type === "tool-input-start" || part.type === "tool-call") clearTimeout(timer);
+      if (part.type === "text-delta") text += part.text;
+      else if (part.type === "tool-call") calls.push({ id: part.toolCallId, name: part.toolName, input: (part.input ?? {}) as Record<string, unknown> });
+      else if (part.type === "error") throw part.error;
+      else if (part.type === "abort") throw new Error("model timed out");
+    }
+    if (!text.trim() && calls.length === 0) throw new Error("empty reply");
+    const [response, usage] = await Promise.all([result.response, result.usage]);
+    breaker.success(name);
+    options.onUse?.({ ...used, ok: true, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, ms: Date.now() - started });
+    return { provider: name, text: text.trim(), calls, messages: response.messages };
+  } catch (err) {
+    if (stop.signal.reason === LOST_RACE) return null; // slower, not broken
+    breaker.failure(name, err);
+    options.onUse?.({ ...used, ok: false, status: APICallError.isInstance(err) ? err.statusCode : undefined, inputTokens: 0, outputTokens: 0, ms: Date.now() - started });
+    // Provider errors can echo the prompt, so only the kind of failure is logged.
+    console.error(JSON.stringify({ level: "warn", source: "llm", provider: name, status: APICallError.isInstance(err) ? err.statusCode : undefined, kind: err instanceof Error ? err.name : "unknown" }));
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Runs one model step. `messages` must already be masked: this is the only place that talks to an LLM.
- * Returns null when every provider is out, which switches Genie to rule-based mode.
+ * If a provider is slow, the next one is asked as well and the first good answer wins. Models only suggest,
+ * so asking two cannot do anything twice. Returns null when every provider is out, which switches Genie to rules.
  */
-export async function runModel(
-  providers: Provider[], breaker: Breaker, input: { instructions: string; messages: ModelMessage[]; tools?: ToolSet },
-  options: { deadline?: number; onUse?: (use: ModelUse) => void; firstChunkMs?: number } = {},
-): Promise<ModelStep | null> {
-  for (const { name, model } of providers) {
-    if (breaker.open(name)) continue;
-    const started = Date.now();
-    const left = (options.deadline ?? Infinity) - started;
-    if (left < MIN_USEFUL_MS) return null;
-    const used = { provider: name, model: typeof model === "string" ? model : model.modelId };
-    // The SDK's own first-chunk timer starts only after the provider answers, so a silent provider needs this one.
-    const silent = new AbortController();
-    const timer = setTimeout(() => silent.abort(new Error("model stayed silent")), Math.min(options.firstChunkMs ?? FIRST_CHUNK_MS, left));
-    try {
-      const result = streamText({
-        model, ...input, maxRetries: 0, maxOutputTokens: 800, temperature: 0.2,
-        timeout: { totalMs: Math.min(TOTAL_MS, left) }, abortSignal: silent.signal,
-        onError: () => {}, // handled below
-      });
-      let text = "";
-      const calls: ModelCall[] = [];
-      for await (const part of result.stream) {
-        if (part.type === "text-delta" || part.type === "reasoning-delta" || part.type === "tool-input-start" || part.type === "tool-call") clearTimeout(timer);
-        if (part.type === "text-delta") text += part.text;
-        else if (part.type === "tool-call") calls.push({ id: part.toolCallId, name: part.toolName, input: (part.input ?? {}) as Record<string, unknown> });
-        else if (part.type === "error") throw part.error;
-        else if (part.type === "abort") throw new Error("model timed out");
+export function runModel(providers: Provider[], breaker: Breaker, input: ModelInput, options: RunOptions = {}): Promise<ModelStep | null> {
+  const waiting = [...providers];
+  const running = new Set<AbortController>();
+  return new Promise((resolve) => {
+    let done = false;
+    let hedge: ReturnType<typeof setTimeout> | undefined;
+    const finish = (step: ModelStep | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(hedge);
+      for (const stop of running) stop.abort(LOST_RACE);
+      resolve(step);
+    };
+    const startNext = () => {
+      clearTimeout(hedge);
+      if (done) return;
+      while (waiting[0] && breaker.open(waiting[0].name)) waiting.shift();
+      const provider = waiting.shift();
+      if (!provider || (options.deadline ?? Infinity) - Date.now() < MIN_USEFUL_MS) {
+        if (!running.size) finish(null);
+        return;
       }
-      if (!text.trim() && calls.length === 0) throw new Error("empty reply");
-      const [response, usage] = await Promise.all([result.response, result.usage]);
-      breaker.success(name);
-      options.onUse?.({ ...used, ok: true, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, ms: Date.now() - started });
-      return { provider: name, text: text.trim(), calls, messages: response.messages };
-    } catch (err) {
-      breaker.failure(name, err);
-      options.onUse?.({ ...used, ok: false, status: APICallError.isInstance(err) ? err.statusCode : undefined, inputTokens: 0, outputTokens: 0, ms: Date.now() - started });
-      // Provider errors can echo the prompt, so only the kind of failure is logged.
-      console.error(JSON.stringify({ level: "warn", source: "llm", provider: name, status: APICallError.isInstance(err) ? err.statusCode : undefined, kind: err instanceof Error ? err.name : "unknown" }));
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  return null;
+      const stop = new AbortController();
+      running.add(stop);
+      if (waiting.length) hedge = setTimeout(startNext, options.hedgeMs ?? HEDGE_MS);
+      void askOne(provider, breaker, input, options, stop).then((step) => {
+        running.delete(stop);
+        if (step) finish(step);
+        else startNext();
+      });
+    };
+    startNext();
+  });
 }

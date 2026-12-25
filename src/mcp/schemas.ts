@@ -61,7 +61,7 @@ export const outputs = {
     exact_match: z.boolean().describe("False when these are near misses"),
     relaxed: z.array(z.string()).describe("Limits these results do not meet. Tell the user."),
     could_not_check: z.array(z.string()).describe("Things we have no data on. Tell the user."),
-    restaurants: z.array(place.extend({ cuisine: z.string(), rating: z.number(), open_hours: z.string(), dishes: z.array(dish) })),
+    restaurants: z.array(place.extend({ cuisine: z.string(), rating: z.number(), open_hours: z.string(), dishes: z.array(dish.extend({ taste: z.enum(["liked", "disliked"]).optional().describe("From tastes the user saved") })) })),
   }),
   get_menu: z.object({
     restaurant: place.extend({ city: z.string(), cuisine: z.string(), rating: z.number(), open_hours: z.string(), is_open: z.boolean() }),

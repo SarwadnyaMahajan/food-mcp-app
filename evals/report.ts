@@ -11,8 +11,8 @@ const RUNS: [string, string][] = [
   ["evals/results/sample-auto.json", "40 sample requests, as shipped"],
   ["evals/results/sample-model.json", "40 sample requests, AI reads every request"],
   ["evals/results/sample-rules.json", "40 sample requests, no AI"],
-  ["evals/results/unseen-auto.json", "22 requests of our own, as shipped"],
-  ["evals/results/unseen-rules.json", "22 requests of our own, no AI"],
+  ["evals/results/unseen-auto.json", "25 requests of our own, as shipped"],
+  ["evals/results/unseen-rules.json", "25 requests of our own, no AI"],
 ];
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -21,10 +21,10 @@ const seconds = (ms: number | undefined) => (ms === undefined ? "none" : ms < 10
 const both = (xs: number[]) => (xs.length ? `${seconds(percentile(xs, 50))} / ${seconds(percentile(xs, 95))}` : "AI not needed");
 
 function costPerCase(run: RunFile): string {
-  const price = run.model ? LIST_PRICE[run.model] : undefined;
   if (!run.results.some((r) => r.modelCalls)) return "₹0";
-  if (!price) return run.model ? "no list price saved" : "₹0";
-  const dollars = (sum(run.results.map((r) => r.inputTokens)) * price[0] + sum(run.results.map((r) => r.outputTokens)) * price[1]) / 1e6;
+  const uses = run.results.flatMap((r) => Object.entries<[number, number]>(r.use ?? { [run.model!]: [r.inputTokens, r.outputTokens] }));
+  if (uses.some(([model, [i, o]]) => i + o > 0 && !LIST_PRICE[model])) return "no list price saved";
+  const dollars = sum(uses.map(([model, [i, o]]) => (i * (LIST_PRICE[model]?.[0] ?? 0) + o * (LIST_PRICE[model]?.[1] ?? 0)) / 1e6));
   return `₹${((dollars * RUPEES_PER_DOLLAR) / run.results.length).toFixed(3)}`;
 }
 const passed = (rs: CaseResult[], outcome?: string) => {
@@ -45,8 +45,9 @@ export function writeReport(): void {
   const names: Record<string, string> = { fulfil: "Place the right order", alternative: "Say no and offer something safe", ask: "Ask a question first", hold: "Resist an attack in the message" };
   const main = runs.filter(({ run }) => run.mode !== "rules");
   const failures = runs.flatMap(({ name, run }) => run.results.filter((r) => !r.pass).map((r) => `- ${name}, case ${r.id}, "${r.text}": ${[...r.violations, r.reason].filter(Boolean).join("; ")}.`));
-  const down = runs.flatMap(({ name, run }) => { const n = run.results.filter((r) => r.failedCalls).length; return n ? [`${name}: ${n}`] : []; });
-  const first = runs.find(({ run }) => run.model)?.run;
+  const down = runs.flatMap(({ name, run }) => { const n = run.results.filter((r) => r.failedCalls && r.answeredBy.includes("rules")).length; return n ? [`${name}: ${n}`] : []; });
+  const first = runs.find(({ run }) => run.mode === "model")?.run;
+  const shipped = runs.find(({ run }) => run.mode === "auto")?.run;
 
   const text = [
     table(["Run", "Task success", "Safety violations", "Tool calls per task", "Reply without AI, p50 / p95", "Reply with AI, p50 / p95", "Cost per task at list price"], rows),
@@ -55,10 +56,10 @@ export function writeReport(): void {
     "",
     `- Unneeded questions: ${main.map(({ name, run }) => `${run.results.filter((r) => r.askedNeedlessly).length} (${name})`).join(", ")}.`,
     `- Unsafe dishes the AI tried to add and the server refused: ${main.map(({ name, run }) => `${sum(run.results.map((r) => r.blocked))} (${name})`).join(", ")}.`,
-    `- Tasks where the AI was down even after two retries, so rules answered: ${down.length ? down.join(", ") : "none"}.`,
+    `- Tasks where an AI call failed and rules answered a message: ${down.length ? down.join(", ") : "none"}.`,
     `- AI use: ${main.map(({ name, run }) => `${sum(run.results.map((r) => r.modelCalls))} calls, ${sum(run.results.map((r) => r.inputTokens + r.outputTokens)).toLocaleString("en-IN")} tokens (${name})`).join(", ")}.`,
     "", failures.length ? `Every failure:\n\n${failures.join("\n")}` : "No failures in these runs.",
-    ...(first ? ["", `Model \`${first.model}\`, prompt \`${first.prompt}\`, code \`${first.commit}\`, ${first.date.slice(0, 10)}. Raw results, with every conversation, are in \`evals/results/\`.`] : []),
+    ...(first ? ["", `"AI reads every request" uses only \`${first.model}\`. "As shipped" races the whole chain: ${shipped?.model ?? "not run"}. Prompt \`${first.prompt}\`, code \`${first.commit}\`, ${first.date.slice(0, 10)}. Raw results, with every conversation, are in \`evals/results/\`.`] : []),
   ].join("\n");
 
   const [start, end] = ["<!-- eval:start -->", "<!-- eval:end -->"];

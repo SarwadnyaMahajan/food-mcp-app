@@ -19,6 +19,7 @@ export type ErrorCode =
   | "NEEDS_RECONFIRMATION"
   | "NOT_CANCELLABLE"
   | "PROFILE_MISSING"
+  | "VOICE_OFF"
   | "BUSY";
 
 /** An expected failure that is safe to show to the caller. */

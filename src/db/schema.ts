@@ -314,3 +314,45 @@ export const messages = pgTable(
   },
   (t) => [uniqueIndex("messages_client_id_unique").on(t.conversationId, t.clientMessageId)],
 );
+
+/** Likes and dislikes a person asked us to remember, as dictionary entries. */
+export const tastes = pgTable(
+  "tastes",
+  {
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** No foreign key: reloading the dictionary must not wipe what people saved. */
+    conceptId: text("concept_id").notNull(),
+    liking: text("liking", { enum: ["like", "dislike"] }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.conceptId] })],
+);
+
+/** A shared link that lets friends add to the host's cart. */
+export const groups = pgTable(
+  "groups",
+  {
+    code: text("code").primaryKey(),
+    hostId: text("host_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [index("groups_host_idx").on(t.hostId)],
+);
+
+/** Who added what. The cart itself stays the source of truth. */
+export const groupItems = pgTable(
+  "group_items",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    code: text("code").notNull().references(() => groups.code, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** First name only, as shown to the group. */
+    name: text("name").notNull(),
+    dishId: text("dish_id").notNull(),
+    quantity: integer("quantity").notNull(),
+    at: createdAt(),
+  },
+  (t) => [index("group_items_code_idx").on(t.code)],
+);

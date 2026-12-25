@@ -5,7 +5,8 @@ import { api } from "./api";
 
 const DEMO_PROFILE = { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500, address: "MG Road" };
 
-export function AuthForm() {
+/** `next` is always a path our own page built, never one from the address bar. */
+export function AuthForm({ next = "/" }: { next?: string }) {
   const [creating, setCreating] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -17,7 +18,7 @@ export function AuthForm() {
     setError("");
     try {
       await api(creating ? "/api/auth/sign-up/email" : "/api/auth/sign-in/email", "POST", { email: form.email, password: form.password, ...(creating && { name: form.name }) });
-      window.location.assign("/");
+      window.location.assign(next);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -32,7 +33,7 @@ export function AuthForm() {
       const id = crypto.randomUUID();
       await api("/api/auth/sign-up/email", "POST", { name: "Guest", email: `guest-${id}@example.com`, password: crypto.randomUUID() });
       await api("/api/profile", "PUT", DEMO_PROFILE);
-      window.location.assign("/");
+      window.location.assign(next);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

@@ -6,12 +6,14 @@ import { createBreaker, providersFromEnv } from "@/agent/llm";
 import { summariseIfLong } from "@/agent/summary";
 import { viewCart } from "@/core/cart";
 import { DomainError } from "@/core/errors";
+import { myGroup } from "@/core/groups";
 import { trackOrder } from "@/core/orders";
 import { getDb } from "@/db/client";
 import { conversations, messages } from "@/db/schema";
 import { readJson, respond } from "@/server/http";
 import { createSharedLimiter } from "@/server/rate-limit";
 import { requireCaller } from "@/server/session";
+import { voiceReady } from "@/voice/elevenlabs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 90;
@@ -29,6 +31,7 @@ const Body = z.object({
   conversation_id: z.uuid().nullish(),
   text: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
   client_message_id: z.string().min(8).max(64),
+  spoken: z.boolean().optional(),
 });
 
 /** The latest chat, so a refresh loses nothing. */
@@ -42,16 +45,17 @@ export const GET = (req: Request) =>
       .where(and(eq(conversations.userId, caller.userId), gt(conversations.lastActiveAt, new Date(Date.now() - 30 * DAY_MS))))
       .orderBy(desc(conversations.lastActiveAt))
       .limit(1);
-    const [history, cart, order] = await Promise.all([
+    const [history, cart, group, order] = await Promise.all([
       latest ? db.select({ id: messages.id, role: messages.role, text: messages.text }).from(messages).where(eq(messages.conversationId, latest.id)).orderBy(asc(messages.id)).limit(200) : [],
       viewCart(db, caller),
+      myGroup(db, caller),
       trackOrder(db, caller).catch((err: unknown) => {
         if (err instanceof DomainError && err.code === "NOT_FOUND") return null;
         throw err;
       }),
     ]);
     const active = order && order.status !== "DELIVERED" && order.status !== "CANCELLED" ? order : null;
-    return { conversation_id: latest?.id ?? null, messages: history, cart, order: active };
+    return { conversation_id: latest?.id ?? null, messages: history, cart, group, order: active, voice: voiceReady() };
   });
 
 /** Streams one JSON event per line. */
@@ -88,7 +92,7 @@ export async function POST(req: Request): Promise<Response> {
       try {
         id = await chat(
           db, caller, { conversationId: body.conversation_id ?? undefined, text: body.text, clientMessageId: body.client_message_id },
-          { providers, breaker, mayUseModel }, send,
+          { providers, breaker, mayUseModel, spoken: body.spoken }, send,
         );
       } catch (err) {
         send({ type: "error", message: err instanceof DomainError ? err.message : "Something went wrong. Please try again." });
