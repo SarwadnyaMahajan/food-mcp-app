@@ -14,6 +14,10 @@ Start with these two. `/api/health` says the app is running. `/api/ready` says t
 | A bad release | `npm run attack` and the audit table on `/attack-lab` | Vercel, Deployments, previous one, Promote. Database changes only ever add, so older code still runs |
 | The audit shows a number above zero | Read `src/audit/audit.ts` for the exact rule | Treat as serious. Roll back first, then find the order |
 
+## Clean-up
+
+The first chat of each day removes chats unused for 30 days, expired sessions, unused confirmations, and test users whose token has run out. Confirmations that led to an order stay, because the safety audit needs them. If it fails, the log says `"source":"cleanup"` and it tries again the next day.
+
 ## Release
 
 1. `npm run check`, then `npm run build`.

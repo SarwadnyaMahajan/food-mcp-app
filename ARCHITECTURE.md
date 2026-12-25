@@ -129,4 +129,4 @@ More detail is in [docs/adr](docs/adr), the [threat model](docs/threat-model.md)
 | About 10 times the load | Read replicas, a cached catalogue, a worker for order status |
 | About 100 times | Orders split by city, a search engine for the catalogue, Kafka fed from `order_events` |
 
-Each step should wait until measured load asks for it. We have not load-tested the live site.
+Each step should wait until measured load asks for it. A light check with five users at once is in the README. We have not stress-tested the live site.
