@@ -105,6 +105,7 @@ export function Chat({ name }: { name: string }) {
   const send = useCallback(async (text: string, spoken = false) => {
     const id = crypto.randomUUID();
     let reply = "";
+    let repeated = false;
     speaker.current?.quiet();
     setBusy(true);
     setNotice("");
@@ -131,11 +132,12 @@ export function Chat({ name }: { name: string }) {
         status.current = e.order.status;
         setOrder(e.order);
       }
+      else if (e.type === "done" && e.answeredBy === "duplicate") repeated = true;
       else if (e.type === "done") update((t) => ({ ...t, answeredBy: e.answeredBy }));
       else update((t) => ({ ...t, text: `${t.text} ${e.message}`.trim(), failed: true }));
     };
     try {
-      const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversation_id: conversation.current, text, client_message_id: id, spoken }) });
+      const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversation_id: conversation.current, text, client_message_id: id, spoken }), signal: AbortSignal.timeout(100_000) });
       if (!res.ok || !res.body) {
         const data = (await res.json().catch(() => null)) as { error?: { message: string } } | null;
         throw new Error(data?.error?.message);
@@ -149,16 +151,18 @@ export function Chat({ name }: { name: string }) {
         rest = lines.pop() ?? "";
         for (const line of lines) if (line) handle(JSON.parse(line) as StreamEvent);
       }
+      // A weak network made the browser send this twice. The first one was answered, so show that answer.
+      if (repeated && conversation.current) await load(conversation.current);
       // A spoken question gets a spoken answer.
       if (spoken && reply && conversation.current) void speaker.current?.say(conversation.current, reply);
     } catch (err) {
-      handle({ type: "error", message: (err as Error).message || "I lost the connection. Please check your cart, then try again." });
+      handle({ type: "error", message: (err instanceof DOMException ? "" : (err as Error).message) || "I lost the connection. Please check your cart, then try again." });
     } finally {
       setBusy(false);
       refreshList();
       input.current?.focus();
     }
-  }, [refreshList]);
+  }, [refreshList, load]);
 
   const mic = useMic(useCallback((text) => void send(text, true), [send]), setNotice);
   const recording = mic.state === "recording";

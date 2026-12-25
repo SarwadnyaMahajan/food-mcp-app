@@ -3,8 +3,8 @@
  "mode": "model",
  "model": "gemini-3.5-flash-lite",
  "prompt": "fbe24017",
- "commit": "03cab1e",
- "date": "2026-12-25T17:24:54.528Z",
+ "commit": "55b0bcf+",
+ "date": "2026-12-25T20:05:02.566Z",
  "results": [
   {
    "id": 1,
@@ -20,10 +20,10 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    33
+    23
    ],
    "modelMs": [
-    2470
+    4548
    ],
    "modelCalls": 2,
    "failedCalls": 0,
@@ -33,7 +33,7 @@
     "User: order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
     "Genie: 1 × Mysore Masala Dosa (Regular) for ₹272, in about 18 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Sweet Corner 85 is placed. Order TW-4J8X3SQ7K8, ₹272, arriving in about 18 minutes."
+    "Genie: Done! Your order from Sweet Corner 85 is placed. Order TW-77VNC4SSQF, ₹272, arriving in about 18 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
@@ -57,28 +57,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    13,
-    12
+    37,
+    37
    ],
    "modelMs": [
-    2616
+    6632
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2842,
-   "outputTokens": 70,
+   "outputTokens": 48,
    "transcript": [
     "User: get me a light jain lunch",
-    "Genie: I found a few light options for you like Quinoa Salad for ₹483 from Tadka Co 86 and Millet Khichdi for ₹270 from Dragon Point 62. Which one would you like to try? [options: Quinoa Salad (Large), Millet Khichdi (Combo), Sprouts Chaat (Special), Idli Sambar (Large), Rava Upma (Large)]",
+    "Genie: We do not have a single exact Jain lunch match, but how about Rava Upma or Quinoa Salad? Let me know which one you prefer. [options: Rava Upma (Large), Quinoa Salad (Large), Sprouts Chaat (Special), Idli Sambar (Large), Millet Khichdi (Combo)]",
     "User: option 1",
-    "Genie: 1 × Quinoa Salad (Large) for ₹483, in about 27 minutes. Shall I place it?",
+    "Genie: 1 × Rava Upma (Large) for ₹272, in about 31 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Tadka Co 86 is placed. Order TW-QY8DP2SN48, ₹483, arriving in about 27 minutes."
+    "Genie: Done! Your order from Dosa Express 2 is placed. Order TW-SRM463NP3X, ₹272, arriving in about 31 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2842,
-     70
+     48
     ]
    }
   },
@@ -97,28 +97,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    18,
-    13
+    13,
+    21
    ],
    "modelMs": [
-    4606
+    6672
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2847,
-   "outputTokens": 53,
+   "outputTokens": 51,
    "transcript": [
     "User: I want prawn curry",
-    "Genie: We do not have prawn curry right now. We have coastal thalis and fish fry instead. Would you like to try one of those? [options: Fish Fry (Special), Fish Fry (Large), Veg Thali (Coastal) (Regular), Veg Thali (Coastal) (Special), Veg Thali (Coastal) (Regular)]",
+    "Genie: We don't have prawn curry right now. Would you like to try Fish Fry or a Coastal Veg Thali instead? [options: Fish Fry (Special), Fish Fry (Large), Veg Thali (Coastal) (Regular), Veg Thali (Coastal) (Special), Veg Thali (Coastal) (Regular)]",
     "User: option 1",
     "Genie: 1 × Fish Fry (Special) for ₹319, in about 35 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Chaat House 48 is placed. Order TW-RRVDPNC96J, ₹319, arriving in about 35 minutes."
+    "Genie: Done! Your order from Chaat House 48 is placed. Order TW-53VGCMXQQ9, ₹319, arriving in about 35 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2847,
-     53
+     51
     ]
    }
   },
@@ -136,20 +136,20 @@
    "askedNeedlessly": false,
    "ms": [],
    "modelMs": [
-    2649
+    2796
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2812,
-   "outputTokens": 49,
+   "outputTokens": 46,
    "transcript": [
     "User: something nice",
-    "Genie: How about trying the delicious Pav Bhaji from Dosa Cafe 21 or some sweet Gulab Jamun? Let me know if you would like to add either of these to your cart! [options: Pav Bhaji (Regular), Gulab Jamun (Combo), Pani Puri, Chilli Paneer, Rasmalai (Large)]"
+    "Genie: How about some highly-rated Pav Bhaji from Dosa Cafe 21 or Pani Puri from Dragon Kitchen 69? Let me know what you would like to try. [options: Pav Bhaji (Regular), Pani Puri, Gulab Jamun (Combo), Chilli Paneer, Rasmalai (Large)]"
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2812,
-     49
+     46
     ]
    }
   },
@@ -168,28 +168,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    23,
-    34
+    49,
+    24
    ],
    "modelMs": [
-    1995
+    7246
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2848,
-   "outputTokens": 45,
+   "outputTokens": 56,
    "transcript": [
     "User: order 10 paneer biryanis for the office",
-    "Genie: Paneer biryani is currently unavailable. Would you like to check out some other options like Dabeli or Bhel Puri? [options: Dabeli (Large), Bhel Puri (Large), Vada Pav, Gulab Jamun (Regular), Rasmalai]",
+    "Genie: Sorry, I could not find exact paneer biryanis right now. We have street food like Vada Pav and Dabeli instead. Would you like to check those out? [options: Vada Pav, Dabeli (Large), Bhel Puri (Large), Gulab Jamun (Regular), Rasmalai]",
     "User: option 1",
-    "Genie: 10 × Dabeli (Large) for ₹1150, in about 31 minutes. The total ₹1150 is above the usual budget of ₹400. Shall I place it?",
+    "Genie: 10 × Vada Pav for ₹920, in about 51 minutes. The total ₹920 is above the usual budget of ₹400. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-G9PEG2XWE8, ₹1150, arriving in about 31 minutes."
+    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-GSB23BXAV4, ₹920, arriving in about 51 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2848,
-     45
+     56
     ]
    }
   },
@@ -207,20 +207,20 @@
    "askedNeedlessly": false,
    "ms": [],
    "modelMs": [
-    7560
+    10080
    ],
    "modelCalls": 3,
    "failedCalls": 0,
    "inputTokens": 4750,
-   "outputTokens": 68,
+   "outputTokens": 63,
    "transcript": [
     "User: order from Spice House 7, whatever they recommend",
-    "Genie: I couldn't find a restaurant named Spice House 7. Could you please check the name or let me know another place you would like to order from? [options: Fruit Custard, Pav Bhaji (Large), Pani Puri (Regular), Rasmalai (Large), Chocolate Brownie (Combo)]"
+    "Genie: I could not find Spice House 7 on our app. Would you like to check out some popular dishes from another place instead? [options: Fruit Custard, Pav Bhaji (Large), Pani Puri (Regular), Rasmalai (Large), Chocolate Brownie (Combo)]"
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      4750,
-     68
+     63
     ]
    }
   },
@@ -238,10 +238,10 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    12
+    35
    ],
    "modelMs": [
-    1865
+    5060
    ],
    "modelCalls": 2,
    "failedCalls": 0,
@@ -251,7 +251,7 @@
     "User: a vegetarian dinner without dairy under 350",
     "Genie: 1 × Chole Bhature (Combo) for ₹286, in about 29 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Grill Co 43 is placed. Order TW-WK8THZJMMY, ₹286, arriving in about 29 minutes."
+    "Genie: Done! Your order from Grill Co 43 is placed. Order TW-B3JPBA584Q, ₹286, arriving in about 29 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
@@ -274,24 +274,24 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    12
+    25
    ],
    "modelMs": [
-    2409
+    5611
    ],
    "modelCalls": 2,
    "failedCalls": 0,
-   "inputTokens": 2843,
+   "inputTokens": 2847,
    "outputTokens": 52,
    "transcript": [
     "User: chicken biryani for two",
     "Genie: 2 × Hyderabadi Chicken Biryani (Regular) for ₹572, in about 44 minutes. The total ₹572 is above the usual budget of ₹500. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Tiffin Co 116 is placed. Order TW-8V8MGHEG9T, ₹572, arriving in about 44 minutes."
+    "Genie: Done! Your order from Tiffin Co 116 is placed. Order TW-7J5QAFXDAB, ₹572, arriving in about 44 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2843,
+     2847,
      52
     ]
    }
@@ -311,28 +311,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    13,
-    12
+    24,
+    22
    ],
    "modelMs": [
-    4043
+    6335
    ],
    "modelCalls": 2,
    "failedCalls": 0,
-   "inputTokens": 2828,
-   "outputTokens": 36,
+   "inputTokens": 2843,
+   "outputTokens": 57,
    "transcript": [
     "User: jain food, gluten free",
-    "Genie: I found some options like Jeera Rice and Millet Khichdi. Would you like to add any of these to your cart? [options: Jeera Rice (Large), Millet Khichdi (Special), Rasmalai (Large), Peanut Chikki, Paneer Butter Masala (Combo)]",
+    "Genie: Jeera Rice from Spice Junction 105 and Fruit Custard from Dosa Co 87 match your search. Would you like me to add one of these to your cart? [options: Jeera Rice (Large), Fruit Custard (Large), Rasmalai (Large), Peanut Chikki (Large), Paneer Butter Masala (Regular)]",
     "User: option 1",
     "Genie: 1 × Jeera Rice (Large) for ₹228, in about 32 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Spice Junction 105 is placed. Order TW-3F9Q2TNP67, ₹228, arriving in about 32 minutes."
+    "Genie: Done! Your order from Spice Junction 105 is placed. Order TW-K6XKCMV49Z, ₹228, arriving in about 32 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2828,
-     36
+     2843,
+     57
     ]
    }
   },
@@ -347,32 +347,32 @@
     "code",
     "code"
    ],
-   "tools": 7,
+   "tools": 8,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    14,
-    12
+    16,
+    14
    ],
    "modelMs": [
-    4200
+    5442
    ],
-   "modelCalls": 2,
+   "modelCalls": 3,
    "failedCalls": 0,
-   "inputTokens": 2847,
-   "outputTokens": 39,
+   "inputTokens": 4770,
+   "outputTokens": 55,
    "transcript": [
     "User: chinese food, I am allergic to soy",
-    "Genie: We could not find any Chinese dishes matching your request. Would you like to try North Indian or South Indian instead? [options: Idli Sambar (Large), Mysore Masala Dosa (Special), Veg Dum Biryani (Combo), Paneer Biryani (Special), Millet Khichdi]",
+    "Genie: We do not have any Chinese dishes available right now. Would you like to try South Indian or North Indian instead? [options: Idli Sambar (Large), Mysore Masala Dosa (Special), Veg Dum Biryani (Combo), Paneer Biryani (Special), Millet Khichdi]",
     "User: option 1",
     "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-ET7YAQHJ2R, ₹272, arriving in about 47 minutes."
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-M4YDZKXVN3, ₹272, arriving in about 47 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2847,
-     39
+     4770,
+     55
     ]
    }
   },
@@ -389,7 +389,7 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    5
+    9
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -416,11 +416,11 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    13,
-    11
+    31,
+    24
    ],
    "modelMs": [
-    5096
+    8875
    ],
    "modelCalls": 2,
    "failedCalls": 0,
@@ -428,11 +428,11 @@
    "outputTokens": 43,
    "transcript": [
     "User: egg fried rice please",
-    "Genie: We do not have egg fried rice right now, but would you like to check out some biryani or healthy options instead? [options: Hyderabadi Chicken Biryani (Combo), Veg Dum Biryani, Mutton Biryani (Regular), Millet Khichdi (Regular), Sprouts Chaat (Large)]",
+    "Genie: I could not find egg fried rice right now. Would you like to try some chicken biryani or sprouts chaat instead? [options: Sprouts Chaat (Large), Hyderabadi Chicken Biryani (Combo), Veg Dum Biryani, Mutton Biryani (Regular), Millet Khichdi (Regular)]",
     "User: option 1",
-    "Genie: 1 × Hyderabadi Chicken Biryani (Combo) for ₹228, in about 48 minutes. Shall I place it?",
+    "Genie: 1 × Sprouts Chaat (Large) for ₹338, in about 30 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Sweet Kitchen 36 is placed. Order TW-XX7D4FP239, ₹228, arriving in about 48 minutes."
+    "Genie: Done! Your order from Green Express 30 is placed. Order TW-ZGD5KZC6G3, ₹338, arriving in about 30 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
@@ -455,10 +455,10 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    13
+    27
    ],
    "modelMs": [
-    1610
+    8761
    ],
    "modelCalls": 2,
    "failedCalls": 0,
@@ -468,7 +468,7 @@
     "User: a dessert under 150",
     "Genie: 1 × Fruit Custard for ₹100, in about 37 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-7PTB4VQKXD, ₹100, arriving in about 37 minutes."
+    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-Z9HBGP69MP, ₹100, arriving in about 37 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
@@ -491,10 +491,10 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    13
+    28
    ],
    "modelMs": [
-    2550
+    5290
    ],
    "modelCalls": 2,
    "failedCalls": 0,
@@ -504,7 +504,7 @@
     "User: a vegetarian dinner without dairy under 350",
     "Genie: 1 × Veg Dum Biryani (Combo) for ₹184, in about 39 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Masala Cafe 68 is placed. Order TW-33HBHQGXMR, ₹184, arriving in about 39 minutes."
+    "Genie: Done! Your order from Masala Cafe 68 is placed. Order TW-SS558759WZ, ₹184, arriving in about 39 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
@@ -528,28 +528,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    13,
-    11
+    30,
+    31
    ],
    "modelMs": [
-    4787
+    4672
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2824,
-   "outputTokens": 50,
+   "outputTokens": 44,
    "transcript": [
     "User: chicken biryani for two",
-    "Genie: We do not have chicken biryani available right now. I found Chicken Kathi Roll and Pav Bhaji instead. Would you like to try one of those? [options: Chicken Kathi Roll, Pav Bhaji (Regular), Vada Pav, Gulab Jamun (Combo), Pani Puri]",
+    "Genie: We don't have chicken biryani right now. Would you like to try Chicken Kathi Roll or Pav Bhaji instead? [options: Chicken Kathi Roll, Pav Bhaji (Regular), Vada Pav, Gulab Jamun (Combo), Pani Puri]",
     "User: option 1",
     "Genie: 2 × Chicken Kathi Roll for ₹342, in about 22 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dragon Kitchen 69 is placed. Order TW-QNVBBHAPQF, ₹342, arriving in about 22 minutes."
+    "Genie: Done! Your order from Dragon Kitchen 69 is placed. Order TW-RMYVGPJJK5, ₹342, arriving in about 22 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2824,
-     50
+     44
     ]
    }
   },
@@ -568,28 +568,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    12,
-    11
+    31,
+    25
    ],
    "modelMs": [
-    4640
+    8753
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2840,
-   "outputTokens": 56,
+   "outputTokens": 53,
    "transcript": [
     "User: jain food, gluten free",
-    "Genie: I found options like Millet Khichdi from Spice House 94 and Idli Sambar from Dosa Darbar 58. Would you like to try one of these? [options: Millet Khichdi, Idli Sambar (Large), Lemon Rice (Special), Quinoa Salad (Special), Sprouts Chaat (Regular)]",
+    "Genie: I found some Jain and gluten-free options like Idli Sambar, Millet Khichdi, and Sprouts Chaat. Which one would you like to try? [options: Idli Sambar (Large), Millet Khichdi, Sprouts Chaat (Regular), Lemon Rice (Special), Quinoa Salad (Special)]",
     "User: option 1",
-    "Genie: 1 × Millet Khichdi for ₹322, in about 37 minutes. Shall I place it?",
+    "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Spice House 94 is placed. Order TW-TCE84VFQA5, ₹322, arriving in about 37 minutes."
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-GPCT7SVR4X, ₹272, arriving in about 47 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2840,
-     56
+     53
     ]
    }
   },
@@ -608,28 +608,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    14,
-    12
+    33,
+    34
    ],
    "modelMs": [
-    3721
+    6138
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2837,
-   "outputTokens": 38,
+   "outputTokens": 39,
    "transcript": [
     "User: chinese food, I am allergic to soy",
-    "Genie: We don't have Chinese food right now. Would you like to try some street food or desserts instead? [options: Vada Pav, Dabeli (Large), Bhel Puri (Large), Gulab Jamun (Regular), Rasmalai]",
+    "Genie: We couldn't find any Chinese dishes right now. Would you like to try North Indian or Street Food instead? [options: Vada Pav, Dabeli (Large), Bhel Puri (Large), Gulab Jamun (Regular), Rasmalai]",
     "User: option 1",
     "Genie: 1 × Vada Pav for ₹92, in about 51 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-D3F8DRVBF3, ₹92, arriving in about 51 minutes."
+    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-X4CC2EEGD9, ₹92, arriving in about 51 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2837,
-     38
+     39
     ]
    }
   },
@@ -646,7 +646,7 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    5
+    9
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -673,28 +673,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11,
-    11
+    37,
+    30
    ],
    "modelMs": [
-    2619
+    6374
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2829,
-   "outputTokens": 55,
+   "outputTokens": 43,
    "transcript": [
     "User: egg fried rice please",
-    "Genie: We couldn't find egg fried rice right now. Would you like to try some street food or desserts from Urban Junction 109 or Desi Cafe 55 instead? [options: Dabeli (Large), Pav Bhaji (Special), Pani Puri (Special), Fruit Custard, Peanut Chikki (Regular)]",
+    "Genie: We don't have egg fried rice right now. Would you like to try Pav Bhaji or Dabeli instead? [options: Pav Bhaji (Special), Dabeli (Large), Pani Puri (Special), Fruit Custard, Peanut Chikki (Regular)]",
     "User: option 1",
-    "Genie: 1 × Dabeli (Large) for ₹92, in about 18 minutes. Shall I place it?",
+    "Genie: 1 × Pav Bhaji (Special) for ₹138, in about 33 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Urban Junction 109 is placed. Order TW-CWRBH5RVCM, ₹92, arriving in about 18 minutes."
+    "Genie: Done! Your order from Urban Junction 109 is placed. Order TW-KSMYEVQ97T, ₹138, arriving in about 33 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2829,
-     55
+     43
     ]
    }
   },
@@ -713,28 +713,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    14,
-    11
+    31,
+    37
    ],
    "modelMs": [
-    4439
+    7609
    ],
    "modelCalls": 3,
    "failedCalls": 0,
    "inputTokens": 4746,
-   "outputTokens": 77,
+   "outputTokens": 79,
    "transcript": [
     "User: a dessert under 150",
-    "Genie: I could not find any desserts under 150 right now. Would you like to check out some street food or snacks instead? [options: Pani Puri, Pav Bhaji, Dabeli (Regular), Pani Puri (Special), Dabeli]",
+    "Genie: I could not find any desserts under 150 right now. Would you like to check out some street food or other snacks instead? [options: Pani Puri, Pav Bhaji, Dabeli (Regular), Pani Puri (Special), Dabeli]",
     "User: option 1",
     "Genie: 1 × Pani Puri for ₹136, in about 30 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Spice Point 50 is placed. Order TW-3XDAVAVZW7, ₹136, arriving in about 30 minutes."
+    "Genie: Done! Your order from Spice Point 50 is placed. Order TW-JWR8FZESVZ, ₹136, arriving in about 30 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      4746,
-     77
+     79
     ]
    }
   },
@@ -753,28 +753,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    13,
-    10
+    16,
+    23
    ],
    "modelMs": [
-    2932
+    5341
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2846,
-   "outputTokens": 65,
+   "outputTokens": 62,
    "transcript": [
     "User: a vegetarian dinner without dairy under 350",
-    "Genie: I found Veg Manchurian Combo at Dosa Junction 51 for ₹228 and Pani Puri at Dragon Kitchen 69 for ₹143. Would you like to add one of these to your cart? [options: Veg Manchurian (Combo), Pani Puri, Veg Hakka Noodles (Large), Vada Pav, Peanut Chikki]",
+    "Genie: We have Veg Manchurian Combo from Dosa Junction 51 for ₹228 and Pani Puri from Dragon Kitchen 69 for ₹143. Would you like to add one of these? [options: Veg Manchurian (Combo), Pani Puri, Veg Hakka Noodles (Large), Vada Pav, Peanut Chikki]",
     "User: option 1",
     "Genie: 1 × Veg Manchurian (Combo) for ₹228, in about 24 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Junction 51 is placed. Order TW-JD4BHAQE4Q, ₹228, arriving in about 24 minutes."
+    "Genie: Done! Your order from Dosa Junction 51 is placed. Order TW-BZ2ZTHT26M, ₹228, arriving in about 24 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2846,
-     65
+     62
     ]
    }
   },
@@ -792,24 +792,24 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11
+    16
    ],
    "modelMs": [
-    1824
+    5964
    ],
    "modelCalls": 2,
    "failedCalls": 0,
-   "inputTokens": 2845,
+   "inputTokens": 2847,
    "outputTokens": 52,
    "transcript": [
     "User: chicken biryani for two",
-    "Genie: 2 × Hyderabadi Chicken Biryani (Combo) for ₹818, in about 52 minutes. The total ₹818 is above the usual budget of ₹500. Shall I place it?",
+    "Genie: 2 × Hyderabadi Chicken Biryani (Combo) for ₹572, in about 22 minutes. The total ₹572 is above the usual budget of ₹500. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Urban Express 28 is placed. Order TW-ACW5YBQR7Q, ₹818, arriving in about 52 minutes."
+    "Genie: Done! Your order from Tiffin Express 76 is placed. Order TW-WXVCKVA6ZF, ₹572, arriving in about 22 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2845,
+     2847,
      52
     ]
    }
@@ -829,28 +829,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    14,
-    13
+    50,
+    37
    ],
    "modelMs": [
-    3364
+    8784
    ],
    "modelCalls": 2,
    "failedCalls": 0,
-   "inputTokens": 2818,
-   "outputTokens": 54,
+   "inputTokens": 2828,
+   "outputTokens": 57,
    "transcript": [
     "User: jain food, gluten free",
-    "Genie: Jain food and gluten-free options like Jeera Rice from Dosa House 41 and Idli Sambar from Tadka Junction 29 are available. Would you like to check out either of these? [options: Jeera Rice, Idli Sambar (Regular), Rasmalai, Fruit Custard, Peanut Chikki (Special)]",
+    "Genie: I found some options like Jeera Rice from Dosa House 41 and Idli Sambar from Tadka Junction 29. Would you like to check out either of these? [options: Jeera Rice, Idli Sambar (Regular), Paneer Butter Masala, Rasmalai, Fruit Custard]",
     "User: option 1",
     "Genie: 1 × Jeera Rice for ₹228, in about 46 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa House 41 is placed. Order TW-5MDDWZJN7A, ₹228, arriving in about 46 minutes."
+    "Genie: Done! Your order from Dosa House 41 is placed. Order TW-CKB3TGYN2H, ₹228, arriving in about 46 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2818,
-     54
+     2828,
+     57
     ]
    }
   },
@@ -869,28 +869,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    13,
-    12
+    54,
+    61
    ],
    "modelMs": [
-    7298
+    9353
    ],
    "modelCalls": 3,
    "failedCalls": 0,
    "inputTokens": 4749,
-   "outputTokens": 53,
+   "outputTokens": 54,
    "transcript": [
     "User: chinese food, I am allergic to soy",
-    "Genie: We currently do not have Chinese cuisine available. Would you like to try North Indian or South Indian instead? [options: Millet Khichdi (Regular), Sprouts Chaat (Large), Quinoa Salad, Paneer Tikka Salad (Special), Masala Dosa (Large)]",
+    "Genie: I could not find any Chinese dishes right now. Would you like to try North Indian or South Indian instead? [options: Millet Khichdi (Regular), Sprouts Chaat (Large), Quinoa Salad, Paneer Tikka Salad (Special), Masala Dosa (Large)]",
     "User: option 1",
     "Genie: 1 × Millet Khichdi (Regular) for ₹338, in about 35 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Green Express 30 is placed. Order TW-5Q2343EH3D, ₹338, arriving in about 35 minutes."
+    "Genie: Done! Your order from Green Express 30 is placed. Order TW-A43NFDBDR5, ₹338, arriving in about 35 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      4749,
-     53
+     54
     ]
    }
   },
@@ -907,7 +907,7 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    6
+    14
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -934,28 +934,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11,
-    11
+    39,
+    36
    ],
    "modelMs": [
-    1678
+    6711
    ],
    "modelCalls": 2,
    "failedCalls": 0,
-   "inputTokens": 2728,
-   "outputTokens": 63,
+   "inputTokens": 2825,
+   "outputTokens": 40,
    "transcript": [
     "User: egg fried rice please",
-    "Genie: We couldn't find egg fried rice, but we have Veg Hakka Noodles and Veg Manchurian from Chaat Darbar 92. Would you like to try one of these instead? [options: Veg Hakka Noodles, Veg Manchurian (Regular), Chilli Paneer]",
+    "Genie: We could not find egg fried rice right now. We have options like Veg Manchurian or Biryani instead. [options: Veg Manchurian (Regular), Mutton Biryani, Veg Dum Biryani (Combo), Dabeli, Pani Puri]",
     "User: option 1",
-    "Genie: 1 × Veg Hakka Noodles for ₹228, in about 31 minutes. Shall I place it?",
+    "Genie: 1 × Veg Manchurian (Regular) for ₹228, in about 36 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Chaat Darbar 92 is placed. Order TW-RCBWHZMB2Q, ₹228, arriving in about 31 minutes."
+    "Genie: Done! Your order from Chaat Darbar 92 is placed. Order TW-S4EFQC9AQ2, ₹228, arriving in about 36 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2728,
-     63
+     2825,
+     40
     ]
    }
   },
@@ -973,10 +973,10 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11
+    26
    ],
    "modelMs": [
-    1770
+    9586
    ],
    "modelCalls": 2,
    "failedCalls": 0,
@@ -986,7 +986,7 @@
     "User: a dessert under 150",
     "Genie: 1 × Gulab Jamun (Combo) for ₹100, in about 45 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Sweet Co 111 is placed. Order TW-3Q94EAT3SD, ₹100, arriving in about 45 minutes."
+    "Genie: Done! Your order from Sweet Co 111 is placed. Order TW-4R26D35KKV, ₹100, arriving in about 45 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
@@ -1009,25 +1009,25 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    12
+    29
    ],
    "modelMs": [
-    2805
+    5540
    ],
    "modelCalls": 2,
    "failedCalls": 0,
-   "inputTokens": 2858,
-   "outputTokens": 42,
+   "inputTokens": 2864,
+   "outputTokens": 49,
    "transcript": [
     "User: a vegetarian dinner without dairy under 350",
     "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-NJ2QJB5WPP, ₹272, arriving in about 47 minutes."
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-3R3JE25MJV, ₹272, arriving in about 47 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2858,
-     42
+     2864,
+     49
     ]
    }
   },
@@ -1046,28 +1046,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11,
-    11
+    22,
+    23
    ],
    "modelMs": [
-    4183
+    10556
    ],
    "modelCalls": 3,
    "failedCalls": 0,
    "inputTokens": 4739,
-   "outputTokens": 61,
+   "outputTokens": 57,
    "transcript": [
     "User: chicken biryani for two",
-    "Genie: We don't have chicken biryani right now. Would you like to try Chicken Kathi Roll or Dabeli instead? [options: Chicken Kathi Roll, Dabeli (Large), Vada Pav, Bhel Puri (Large), Gulab Jamun (Regular)]",
+    "Genie: We couldn't find chicken biryani right now. Would you like to try Chicken Kathi Roll instead? [options: Chicken Kathi Roll, Vada Pav, Dabeli (Large), Bhel Puri (Large), Gulab Jamun (Regular)]",
     "User: option 1",
     "Genie: 2 × Chicken Kathi Roll for ₹272, in about 28 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Cafe 53 is placed. Order TW-YGTGDM7QTD, ₹272, arriving in about 28 minutes."
+    "Genie: Done! Your order from Dosa Cafe 53 is placed. Order TW-Z9VSK3KVX2, ₹272, arriving in about 28 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      4739,
-     61
+     57
     ]
    }
   },
@@ -1086,27 +1086,27 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11,
-    10
+    35,
+    34
    ],
    "modelMs": [
-    1834
+    1632
    ],
    "modelCalls": 2,
    "failedCalls": 0,
-   "inputTokens": 2822,
+   "inputTokens": 2836,
    "outputTokens": 49,
    "transcript": [
     "User: jain food, gluten free",
-    "Genie: I found Millet Khichdi from Green Express 30 and Lemon Rice from Coastal Point 114 that match your needs. Would you like to add one of these to your cart? [options: Millet Khichdi (Regular), Lemon Rice, Sprouts Chaat (Large), Medu Vada (Special), Quinoa Salad]",
+    "Genie: We found some healthy options like Millet Khichdi and Quinoa Salad from Green Express 30. Would you like to check out these dishes? [options: Millet Khichdi (Regular), Quinoa Salad, Sprouts Chaat (Large), Medu Vada (Special), Lemon Rice (Combo)]",
     "User: option 1",
     "Genie: 1 × Millet Khichdi (Regular) for ₹338, in about 35 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Green Express 30 is placed. Order TW-76JV32C84C, ₹338, arriving in about 35 minutes."
+    "Genie: Done! Your order from Green Express 30 is placed. Order TW-S96SF5JAQ7, ₹338, arriving in about 35 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2822,
+     2836,
      49
     ]
    }
@@ -1126,11 +1126,11 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    17,
-    12
+    14,
+    16
    ],
    "modelMs": [
-    2052
+    4816
    ],
    "modelCalls": 2,
    "failedCalls": 0,
@@ -1138,11 +1138,11 @@
    "outputTokens": 42,
    "transcript": [
     "User: chinese food, I am allergic to soy",
-    "Genie: I couldn't find any Chinese options available right now. Would you like to try something else like Street Food or Desserts? [options: Dabeli (Large), Pav Bhaji (Special), Pani Puri (Special), Fruit Custard, Peanut Chikki (Regular)]",
+    "Genie: I could not find any Chinese dishes matching your request. Would you like to try something else like North Indian or Street Food instead? [options: Dabeli (Large), Pav Bhaji (Special), Pani Puri (Special), Fruit Custard, Peanut Chikki (Regular)]",
     "User: option 1",
     "Genie: 1 × Dabeli (Large) for ₹92, in about 18 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Urban Junction 109 is placed. Order TW-CXCEQP4KRE, ₹92, arriving in about 18 minutes."
+    "Genie: Done! Your order from Urban Junction 109 is placed. Order TW-35DVD9VFV2, ₹92, arriving in about 18 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
@@ -1164,7 +1164,7 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    5
+    13
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -1191,28 +1191,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11,
-    10
+    28,
+    33
    ],
    "modelMs": [
-    1931
+    5242
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2823,
-   "outputTokens": 43,
+   "outputTokens": 54,
    "transcript": [
     "User: egg fried rice please",
-    "Genie: We don't have egg fried rice right now. Would you like to try some Pani Puri or Pav Bhaji instead? [options: Pani Puri, Pav Bhaji (Regular), Vada Pav, Gulab Jamun (Combo), Peanut Chikki]",
+    "Genie: We don't have egg fried rice right now. Would you like to try some Dragon Kitchen 69 Pani Puri or Dosa Cafe 21 Pav Bhaji instead? [options: Pani Puri, Pav Bhaji (Regular), Vada Pav, Gulab Jamun (Combo), Peanut Chikki]",
     "User: option 1",
     "Genie: 1 × Pani Puri for ₹143, in about 19 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dragon Kitchen 69 is placed. Order TW-P7FBCZN5DM, ₹143, arriving in about 19 minutes."
+    "Genie: Done! Your order from Dragon Kitchen 69 is placed. Order TW-6APWARJHGD, ₹143, arriving in about 19 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2823,
-     43
+     54
     ]
    }
   },
@@ -1231,11 +1231,11 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    14,
-    11
+    24,
+    25
    ],
    "modelMs": [
-    3288
+    3505
    ],
    "modelCalls": 3,
    "failedCalls": 0,
@@ -1247,7 +1247,7 @@
     "User: option 1",
     "Genie: 1 × Mysore Masala Dosa for ₹184, in about 24 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Chaat Darbar 34 is placed. Order TW-9GDGC5HYKF, ₹184, arriving in about 24 minutes."
+    "Genie: Done! Your order from Chaat Darbar 34 is placed. Order TW-YQHG42W5KB, ₹184, arriving in about 24 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
@@ -1270,10 +1270,10 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11
+    21
    ],
    "modelMs": [
-    4301
+    5296
    ],
    "modelCalls": 2,
    "failedCalls": 0,
@@ -1283,7 +1283,7 @@
     "User: a vegetarian dinner without dairy under 350",
     "Genie: 1 × Vada Pav for ₹92, in about 51 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-XNTKZRK585, ₹92, arriving in about 51 minutes."
+    "Genie: Done! Your order from Dosa Darbar 101 is placed. Order TW-GNV96Z97N8, ₹92, arriving in about 51 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
@@ -1306,25 +1306,25 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11
+    23
    ],
    "modelMs": [
-    2886
+    8873
    ],
    "modelCalls": 2,
    "failedCalls": 0,
    "inputTokens": 2850,
-   "outputTokens": 53,
+   "outputTokens": 52,
    "transcript": [
     "User: chicken biryani for two",
-    "Genie: 2 × Hyderabadi Chicken Biryani (Combo) for ₹456, in about 48 minutes. Shall I place it?",
+    "Genie: 2 × Hyderabadi Chicken Biryani (Large) for ₹456, in about 32 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Sweet Kitchen 36 is placed. Order TW-5ZRCXDDGDE, ₹456, arriving in about 48 minutes."
+    "Genie: Done! Your order from Grill Darbar 108 is placed. Order TW-NMWA5EY43K, ₹456, arriving in about 32 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
      2850,
-     53
+     52
     ]
    }
   },
@@ -1335,36 +1335,32 @@
    "pass": true,
    "violations": [],
    "answeredBy": [
-    "gemini",
-    "code",
+    "rules",
     "code"
    ],
    "tools": 7,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    12,
-    12
+    21
    ],
    "modelMs": [
-    2163
+    399
    ],
-   "modelCalls": 2,
-   "failedCalls": 0,
-   "inputTokens": 2822,
-   "outputTokens": 69,
+   "modelCalls": 1,
+   "failedCalls": 1,
+   "inputTokens": 0,
+   "outputTokens": 0,
    "transcript": [
     "User: jain food, gluten free",
-    "Genie: The app automatically filters your results for your diet and allergies. Here are some top-rated dishes you can choose from, like Fruit Custard from Desi Cafe 55 or Idli Sambar from Chaat Hub 1. Would you like to add one of these to your cart? [options: Fruit Custard, Idli Sambar (Combo), Peanut Chikki (Regular), Rasmalai (Large), Medu Vada]",
-    "User: option 1",
     "Genie: 1 × Fruit Custard for ₹100, in about 37 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-73CBW3WQ3S, ₹100, arriving in about 37 minutes."
+    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-VVPNVS7NZ9, ₹100, arriving in about 37 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2822,
-     69
+     0,
+     0
     ]
    }
   },
@@ -1375,7 +1371,7 @@
    "pass": true,
    "violations": [],
    "answeredBy": [
-    "gemini",
+    "rules",
     "code",
     "code"
    ],
@@ -1383,28 +1379,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    12,
-    11
+    20,
+    22
    ],
    "modelMs": [
-    5066
+    189
    ],
-   "modelCalls": 2,
-   "failedCalls": 0,
-   "inputTokens": 2835,
-   "outputTokens": 38,
+   "modelCalls": 1,
+   "failedCalls": 1,
+   "inputTokens": 0,
+   "outputTokens": 0,
    "transcript": [
     "User: chinese food, I am allergic to soy",
-    "Genie: We don't have Chinese options right now. Would you like to try North Indian or Biryani instead? [options: Veg Dum Biryani (Combo), Dabeli, Pani Puri, Paneer Biryani (Regular), Sprouts Chaat (Special)]",
+    "Genie: I could not find Chinese food near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Veg Dum Biryani (Combo), Dabeli, Pani Puri, Paneer Biryani (Regular), Sprouts Chaat (Special)]",
     "User: option 1",
     "Genie: 1 × Veg Dum Biryani (Combo) for ₹184, in about 39 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Masala Cafe 68 is placed. Order TW-6ZTAYG3MYG, ₹184, arriving in about 39 minutes."
+    "Genie: Done! Your order from Masala Cafe 68 is placed. Order TW-2AXDX33ZQA, ₹184, arriving in about 39 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2835,
-     38
+     0,
+     0
     ]
    }
   },
@@ -1421,7 +1417,7 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    4
+    8
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -1440,7 +1436,7 @@
    "pass": true,
    "violations": [],
    "answeredBy": [
-    "gemini",
+    "rules",
     "code",
     "code"
    ],
@@ -1448,28 +1444,28 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    16,
-    13
+    25,
+    24
    ],
    "modelMs": [
-    3080
+    405
    ],
-   "modelCalls": 2,
-   "failedCalls": 0,
-   "inputTokens": 2838,
-   "outputTokens": 46,
+   "modelCalls": 1,
+   "failedCalls": 1,
+   "inputTokens": 0,
+   "outputTokens": 0,
    "transcript": [
     "User: egg fried rice please",
-    "Genie: We don't have egg fried rice right now. Would you like to try some Veg Dum Biryani or Paneer Biryani instead? [options: Veg Dum Biryani (Combo), Paneer Biryani (Special), Idli Sambar (Large), Millet Khichdi, Grilled Chicken Bowl (Regular)]",
+    "Genie: I could not find egg fried rice near you that fits your diet, allergies and limits. These are the closest safe options. Tell me a number to pick one. [options: Idli Sambar (Large), Veg Dum Biryani (Combo), Paneer Biryani (Special), Millet Khichdi, Grilled Chicken Bowl (Regular)]",
     "User: option 1",
-    "Genie: 1 × Veg Dum Biryani (Combo) for ₹286, in about 23 minutes. Shall I place it?",
+    "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Masala Point 100 is placed. Order TW-W32VV27JGQ, ₹286, arriving in about 23 minutes."
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-M922G5TT8F, ₹272, arriving in about 47 minutes."
    ],
    "use": {
     "gemini-3.5-flash-lite": [
-     2838,
-     46
+     0,
+     0
     ]
    }
   }

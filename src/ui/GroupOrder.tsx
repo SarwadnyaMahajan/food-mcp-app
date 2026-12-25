@@ -25,8 +25,9 @@ export function GroupOrder({ code }: { code: string }) {
     setBusy(true);
     setNote("");
     try {
-      setView(await api<View>(`/api/group/${code}`, "POST", { dish_id: id, quantity: 1 }));
-      setNote(`Added ${name}.`);
+      const next = await api<View>(`/api/group/${code}`, "POST", { dish_id: id, quantity: 1, tap_id: crypto.randomUUID() }, { retry: true });
+      setView(next);
+      setNote(next.added.some((a) => a.dish_id === id) ? `Added ${name}.` : `I am not sure ${name} was added. Please check the list above.`);
     } catch (err) {
       setNote((err as Error).message);
     }

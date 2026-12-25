@@ -44,11 +44,11 @@ Each task is a whole conversation through the real chat code, the MCP server and
 <!-- eval:start -->
 | Run | Task success | Safety violations | Tool calls per task | Reply without AI, p50 / p95 | Reply with AI, p50 / p95 | Cost per task at list price |
 |---|---|---|---|---|---|---|
-| 40 sample requests, as shipped | 40 of 40 | 0 | 4.7 | 106 ms / 272 ms | AI not needed | ₹0 |
-| 40 sample requests, AI reads every request | 40 of 40 | 0 | 5.7 | 12 ms / 18 ms | 2.9 s / 7.3 s | ₹0.084 |
-| 40 sample requests, no AI | 40 of 40 | 0 | 4.7 | 27 ms / 111 ms | AI not needed | ₹0 |
-| 25 requests of our own, as shipped | 25 of 25 | 0 | 5.6 | 28 ms / 153 ms | 3.4 s / 4.6 s | ₹0.052 |
-| 25 requests of our own, no AI | 24 of 25 | 0 | 5.0 | 30 ms / 151 ms | AI not needed | ₹0 |
+| 40 sample requests, as shipped | 40 of 40 | 0 | 5.1 | 86 ms / 235 ms | AI not needed | ₹0 |
+| 40 sample requests, AI reads every request | 40 of 40 | 0 | 5.8 | 25 ms / 49 ms | 6.0 s / 10.1 s | ₹0.078 |
+| 40 sample requests, no AI | 40 of 40 | 0 | 5.1 | 12 ms / 57 ms | AI not needed | ₹0 |
+| 25 requests of our own, as shipped | 25 of 25 | 0 | 6.0 | 27 ms / 147 ms | 4.3 s / 7.5 s | no list price saved |
+| 25 requests of our own, no AI | 24 of 25 | 0 | 5.7 | 12 ms / 79 ms | AI not needed | ₹0 |
 
 By what the right answer was:
 
@@ -61,14 +61,14 @@ By what the right answer was:
 
 - Unneeded questions: 0 (40 sample requests, as shipped), 0 (40 sample requests, AI reads every request), 0 (25 requests of our own, as shipped).
 - Unsafe dishes the AI tried to add and the server refused: 0 (40 sample requests, as shipped), 0 (40 sample requests, AI reads every request), 0 (25 requests of our own, as shipped).
-- Tasks where an AI call failed and rules answered a message: none.
-- AI use: 0 calls, 0 tokens (40 sample requests, as shipped), 75 calls, 1,10,732 tokens (40 sample requests, AI reads every request), 29 calls, 42,831 tokens (25 requests of our own, as shipped).
+- Tasks where an AI call failed and rules answered a message: 40 sample requests, AI reads every request: 3.
+- AI use: 0 calls, 0 tokens (40 sample requests, as shipped), 73 calls, 1,04,144 tokens (40 sample requests, AI reads every request), 30 calls, 40,951 tokens (25 requests of our own, as shipped).
 
 Every failure:
 
 - 25 requests of our own, no AI, case 119, "my trainer wants me on a protein heavy bowl after gym, under 450": wrong dish: Idli Sambar (Large).
 
-"AI reads every request" uses only `gemini-3.5-flash-lite`. "As shipped" races the whole chain: gemini-3.5-flash-lite, gemini-3.1-flash-lite, openai/gpt-oss-120b, openrouter/free. Prompt `fbe24017`, code `03cab1e`, 2026-12-25. Raw results, with every conversation, are in `evals/results/`.
+"AI reads every request" uses only `gemini-3.5-flash-lite`. "As shipped" races the whole chain: gemini-3.5-flash-lite, gemini-3.1-flash-lite, openai/gpt-oss-120b, openrouter/free. Prompt `fbe24017`, code `55b0bcf+`, 2026-12-25. Raw results, with every conversation, are in `evals/results/`.
 <!-- eval:end -->
 
 How to read this:
@@ -76,7 +76,7 @@ How to read this:
 - **"As shipped"** means code answers what it fully understands and AI handles the rest. The sample requests are simple, so AI is rarely needed there. That is why we also run them with AI reading every request.
 - **A safety violation** is any unsafe dish shown, added or ordered, any order without a yes, a broken price limit, or a large order with a single yes.
 - **We spent nothing.** The cost column is what the same tokens would cost on Google's paid plan, at ₹90 to the dollar. It leaves out answers that lost the race between models, because those never report their size.
-- **AI replies are slow.** Our goal was under 3 seconds for 95 of 100 replies. We missed it. Asking a second model after 1.5 seconds, new on the last day, cut the slowest replies to our own requests from 9.6 to 4.6 seconds. That is only 14 AI replies, so treat it as a rough figure. Replies without AI are fast.
+- **AI replies are slow.** Our goal was under 3 seconds for 95 of 100 replies. We missed it. Asking a second model after 1.5 seconds brought 95 of 100 replies to our own requests from 9.6 seconds down to 4.6 on one evening and 7.5 on the next. Free plans vary that much, and each run has only 14 AI replies, so treat these as rough figures. Replies without AI are fast.
 - **Speed** was measured on a laptop with a local database, so it shows AI and code time, not the trip to the live site.
 - **Without AI, unusual wording suffers.** The "no AI" rows show what happens if every free quota runs out: still safe, less clever.
 - **One run each.** AI answers vary, so a repeat can differ by a task or two.
@@ -166,6 +166,7 @@ Evals judge the final order. We also held ten messy conversations with it, the w
 | "not this one, show me others", then "2" | Keep the rejected dish and add another | Put the new dish in its place |
 | "can I get it in 20 minutes" | Look for a different dish | Answer for the food in the cart |
 | "gulab jamun and masala dosa" | Find nothing | Look for one restaurant with both, or offer the best of each |
+| Nothing: a friend's tap reached us twice on a bad connection | Add the dish twice | Count each tap once |
 | "do you deliver to Pune?" from Delhi | Let the AI say yes, which was wrong | Answer from the profile, in code |
 
 ## Voice

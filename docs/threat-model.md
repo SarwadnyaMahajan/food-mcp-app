@@ -17,6 +17,7 @@ What someone might try, what stops it, and the test that proves it. The attacks 
 | Database commands in text | Parameterised queries only | Lab: Smuggle a database command |
 | Requests forged from another site | Origin check on every change | `tests/integration/account.test.ts` |
 | Using a group link to order, or to learn the host's allergies | Friends can only add. Refusals use one neutral message. Links are random and end by themselves | `tests/integration/extras.test.ts`, group orders |
+| One tap sent twice by a weak network | Each tap has its own id and counts once. Orders and chat messages already worked this way | `tests/integration/extras-routes.test.ts` |
 | A misheard yes | Orders above ₹2,000 need the second yes typed | `tests/integration/extras-routes.test.ts` |
 | Using our voice account to say anything | The speak route takes a chat id, never text, and only for your own chat | `tests/integration/extras-routes.test.ts` |
 | Hiding instructions in a saved taste | Only entries of our food dictionary are stored, never the words | `tests/integration/extras.test.ts`, tastes |

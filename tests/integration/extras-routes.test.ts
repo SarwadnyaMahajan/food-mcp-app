@@ -160,6 +160,15 @@ describe("group order routes", () => {
     expect((await add({ dish_id: dish.id, quantity: "2" })).status).toBe(400);
     expect((await add({ dish_id: dish.id, quantity: 2 })).status).toBe(200);
     expect(await (await cart.GET(req("/api/cart", "GET", undefined, { cookie: host.cookie }))).json()).toMatchObject({ cart: { items: [{ quantity: 3 }] }, group: { code, added: [{ by: "Ravi", quantity: 2 }] } });
+    // The same tap sent again, as a phone does after losing the reply, adds nothing. A new tap does.
+    const quantity = async () => (await (await cart.GET(req("/api/cart", "GET", undefined, { cookie: host.cookie }))).json()).cart.items[0].quantity as number;
+    const before = await quantity();
+    const tap = { dish_id: dish.id, quantity: 1, tap_id: "tap-one-1234" };
+    const both = await Promise.all([add(tap), add(tap)]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(await quantity()).toBe(before + 1);
+    await add({ ...tap, tap_id: "tap-two-1234" });
+    expect(await quantity()).toBe(before + 2);
     // A friend cannot end it, because each person can only stop their own.
     await group.DELETE(req("/api/group", "DELETE", undefined, { cookie: friend.cookie }));
     expect((await groupCode.GET(req(`/api/group/${code}`, "GET", undefined, { cookie: friend.cookie }), at)).status).toBe(200);

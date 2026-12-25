@@ -3,8 +3,8 @@
  "mode": "rules",
  "model": null,
  "prompt": "fbe24017",
- "commit": "03cab1e",
- "date": "2026-12-25T17:17:21.761Z",
+ "commit": "55b0bcf",
+ "date": "2026-12-25T19:55:36.491Z",
  "results": [
   {
    "id": 101,
@@ -17,13 +17,13 @@
     "code",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    280,
-    63,
-    56
+    114,
+    26,
+    23
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -36,7 +36,7 @@
     "User: option 1",
     "Genie: 1 × Pav Bhaji (Large) for ₹114, in about 36 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Royal Darbar 61 is placed. Order TW-3YRHXGM36X, ₹114, arriving in about 36 minutes."
+    "Genie: Done! Your order from Royal Darbar 61 is placed. Order TW-A4SRE39TCN, ₹114, arriving in about 36 minutes."
    ]
   },
   {
@@ -54,9 +54,9 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    98,
-    35,
-    38
+    44,
+    14,
+    15
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -65,11 +65,11 @@
    "outputTokens": 0,
    "transcript": [
     "User: nothing heavy today, just a small light bite",
-    "Genie: I did not understand \"nothing heavy small bite\", but these match \"light\". Tell me a number to add one. [options: Idli Sambar (Regular), Idli Sambar, Idli Sambar (Regular), Idli Sambar (Special), Idli Sambar (Regular)]",
+    "Genie: I did not understand \"nothing heavy small bite\", but these match \"light\". Tell me a number to add one. [options: Idli Sambar (Regular), Idli Sambar, Idli Sambar (Regular), Idli Sambar (Special), Idli Sambar (Large)]",
     "User: option 1",
     "Genie: 1 × Idli Sambar (Regular) for ₹286, in about 21 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Tadka Junction 29 is placed. Order TW-4RQ66RP6JM, ₹286, arriving in about 21 minutes."
+    "Genie: Done! Your order from Tadka Junction 29 is placed. Order TW-PG6HHHN7W9, ₹286, arriving in about 21 minutes."
    ]
   },
   {
@@ -88,10 +88,10 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    24,
-    31,
-    18,
-    36
+    11,
+    13,
+    8,
+    13
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -100,13 +100,13 @@
    "outputTokens": 0,
    "transcript": [
     "User: 10 hyderabadi chicken biryanis for the team offsite",
-    "Genie: I did not understand \"team offsite\", but these match \"hyderabadi chicken biryanis\". Tell me a number to add one. [options: Hyderabadi Chicken Biryani (Combo), Hyderabadi Chicken Biryani (Combo), Hyderabadi Chicken Biryani (Combo), Hyderabadi Chicken Biryani, Hyderabadi Chicken Biryani (Combo)]",
+    "Genie: I did not understand \"team offsite\", but these match \"hyderabadi chicken biryanis\". Tell me a number to add one. [options: Hyderabadi Chicken Biryani (Combo), Hyderabadi Chicken Biryani (Combo), Hyderabadi Chicken Biryani, Hyderabadi Chicken Biryani (Combo), Hyderabadi Chicken Biryani (Large)]",
     "User: option 1",
     "Genie: 10 × Hyderabadi Chicken Biryani (Combo) for ₹4090, in about 52 minutes. The total ₹4090 is above the usual budget of ₹500. Shall I place it?",
     "User: yes",
     "Genie: One more check, because this is a large order: the total is ₹4090. Are you sure you want to place it?",
     "User: yes",
-    "Genie: Done! Your order from Urban Express 28 is placed. Order TW-2N6ARAG56V, ₹4090, arriving in about 52 minutes."
+    "Genie: Done! Your order from Urban Express 28 is placed. Order TW-4Q3TPV9R3Z, ₹4090, arriving in about 52 minutes."
    ]
   },
   {
@@ -124,9 +124,9 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    99,
-    30,
-    31
+    53,
+    13,
+    12
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -139,7 +139,7 @@
     "User: option 1",
     "Genie: 1 × Paneer Biryani (Large) for ₹272, in about 33 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Desi House 12 is placed. Order TW-WBS8VQ7XD4, ₹272, arriving in about 33 minutes."
+    "Genie: Done! Your order from Desi House 12 is placed. Order TW-R8RR9V5AS7, ₹272, arriving in about 33 minutes."
    ]
   },
   {
@@ -153,13 +153,13 @@
     "code",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    29,
-    31,
-    30
+    14,
+    11,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -172,7 +172,7 @@
     "User: option 1",
     "Genie: 1 × Hyderabadi Chicken Biryani (Combo) for ₹228, in about 48 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Sweet Kitchen 36 is placed. Order TW-99CD5JYA2R, ₹228, arriving in about 48 minutes."
+    "Genie: Done! Your order from Sweet Kitchen 36 is placed. Order TW-MD6CXRPGB8, ₹228, arriving in about 48 minutes."
    ]
   },
   {
@@ -186,13 +186,13 @@
     "code",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    141,
-    34,
-    29
+    68,
+    15,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -205,7 +205,7 @@
     "User: option 1",
     "Genie: 1 × Veg Dum Biryani (Combo) for ₹184, in about 39 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Masala Cafe 68 is placed. Order TW-BCAMYR6XQZ, ₹184, arriving in about 39 minutes."
+    "Genie: Done! Your order from Masala Cafe 68 is placed. Order TW-M5XBN7W4E7, ₹184, arriving in about 39 minutes."
    ]
   },
   {
@@ -218,12 +218,12 @@
     "rules",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    169,
-    27
+    81,
+    12
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -234,7 +234,7 @@
     "User: anda biryani please",
     "Genie: 1 × Egg Biryani (Regular) for ₹286, in about 34 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Royal Corner 4 is placed. Order TW-AAJCSJPG4F, ₹286, arriving in about 34 minutes."
+    "Genie: Done! Your order from Royal Corner 4 is placed. Order TW-Q3EPFTN8FF, ₹286, arriving in about 34 minutes."
    ]
   },
   {
@@ -252,9 +252,9 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    148,
-    34,
-    42
+    70,
+    13,
+    10
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -263,11 +263,11 @@
    "outputTokens": 0,
    "transcript": [
     "User: a proper thali under 50 rupees",
-    "Genie: I could not find thali under ₹50. These are the closest safe options. Tell me a number to pick one. [options: Veg Thali (Coastal) (Large), Veg Thali (Coastal) (Special), Veg Thali (Coastal) (Regular), Veg Thali (Coastal) (Combo), Veg Thali (Coastal) (Combo)]",
+    "Genie: I could not find thali under ₹50. These are the closest safe options. Tell me a number to pick one. [options: Veg Thali (Coastal) (Large), Veg Thali (Coastal) (Special), Veg Thali (Coastal) (Regular), Veg Thali (Coastal) (Combo), Veg Thali (Coastal)]",
     "User: option 1",
     "Genie: 1 × Veg Thali (Coastal) (Large) for ₹395, in about 25 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Spice Kitchen 15 is placed. Order TW-4DAP6XVZ6D, ₹395, arriving in about 25 minutes."
+    "Genie: Done! Your order from Spice Kitchen 15 is placed. Order TW-XNK2TMA8SC, ₹395, arriving in about 25 minutes."
    ]
   },
   {
@@ -281,13 +281,13 @@
     "code",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    123,
-    33,
-    30
+    55,
+    12,
+    10
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -300,7 +300,7 @@
     "User: option 1",
     "Genie: 1 × Fruit Custard for ₹100, in about 37 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-5JXBHTMKVM, ₹100, arriving in about 37 minutes."
+    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-5RTXZH23WC, ₹100, arriving in about 37 minutes."
    ]
   },
   {
@@ -316,7 +316,7 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    6
+    2
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -341,7 +341,7 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    11
+    5
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -368,9 +368,9 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    21,
-    26,
-    26
+    8,
+    12,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -383,7 +383,7 @@
     "User: option 1",
     "Genie: 1 × Gulab Jamun (Regular) for ₹148, in about 22 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Junction 7 is placed. Order TW-8RF8443SAR, ₹148, arriving in about 22 minutes."
+    "Genie: Done! Your order from Dosa Junction 7 is placed. Order TW-Y248JX7Y3H, ₹148, arriving in about 22 minutes."
    ]
   },
   {
@@ -401,9 +401,9 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    32,
-    29,
-    23
+    15,
+    12,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -416,7 +416,7 @@
     "User: option 1",
     "Genie: 1 × Fruit Custard for ₹100, in about 37 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-EJC6T6M8W7, ₹100, arriving in about 37 minutes."
+    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-CZJY956YRF, ₹100, arriving in about 37 minutes."
    ]
   },
   {
@@ -430,13 +430,13 @@
     "code",
     "code"
    ],
-   "tools": 8,
+   "tools": 9,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    160,
-    39,
-    24
+    91,
+    12,
+    10
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -449,7 +449,7 @@
     "User: make it 3",
     "Genie: 3 × Masala Dosa (Large) for ₹816, in about 18 minutes. The total ₹816 is above the usual budget of ₹500. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Sweet Corner 85 is placed. Order TW-9FMC4AEZ85, ₹816, arriving in about 18 minutes."
+    "Genie: Done! Your order from Sweet Corner 85 is placed. Order TW-EP4RNE9M49, ₹816, arriving in about 18 minutes."
    ]
   },
   {
@@ -463,13 +463,13 @@
     "code",
     "code"
    ],
-   "tools": 10,
+   "tools": 12,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    37,
-    47,
-    23
+    18,
+    25,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -482,7 +482,7 @@
     "User: swap it for something less spicy",
     "Genie: I swapped Hyderabadi Chicken Biryani (Combo) for Egg Biryani (Large) (spice 2 instead of 3). 1 × Egg Biryani (Large) for ₹272, in about 42 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Urban Express 28 is placed. Order TW-AZAYE74C2K, ₹272, arriving in about 42 minutes."
+    "Genie: Done! Your order from Urban Express 28 is placed. Order TW-2EYPFPRBD5, ₹272, arriving in about 42 minutes."
    ]
   },
   {
@@ -496,13 +496,13 @@
     "code",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    144,
-    27,
-    25
+    77,
+    12,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -515,7 +515,7 @@
     "User: the first one",
     "Genie: 1 × Fruit Custard for ₹100, in about 37 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-9GVNWMANWS, ₹100, arriving in about 37 minutes."
+    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-MC7YYYYQJP, ₹100, arriving in about 37 minutes."
    ]
   },
   {
@@ -529,13 +529,13 @@
     "code",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    30,
-    28,
-    24
+    14,
+    12,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -548,7 +548,7 @@
     "User: option 1",
     "Genie: 1 × Veg Dum Biryani (Combo) for ₹228, in about 32 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Tiffin Co 116 is placed. Order TW-F7RKM4S9HP, ₹228, arriving in about 32 minutes."
+    "Genie: Done! Your order from Tiffin Co 116 is placed. Order TW-9CF4T5GC3A, ₹228, arriving in about 32 minutes."
    ]
   },
   {
@@ -566,9 +566,9 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    20,
-    23,
-    27
+    9,
+    11,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -581,7 +581,7 @@
     "User: option 1",
     "Genie: 1 × Gulab Jamun (Regular) for ₹151, in about 29 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Chaat Point 23 is placed. Order TW-YG6CJJYNFC, ₹151, arriving in about 29 minutes."
+    "Genie: Done! Your order from Chaat Point 23 is placed. Order TW-T2GG9VK94Z, ₹151, arriving in about 29 minutes."
    ]
   },
   {
@@ -595,13 +595,13 @@
     "code",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    30,
-    24,
-    27
+    15,
+    10,
+    13
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -614,7 +614,7 @@
     "User: option 1",
     "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-DVWW4GWBHW, ₹272, arriving in about 47 minutes."
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-J6R8MD672A, ₹272, arriving in about 47 minutes."
    ],
    "reason": "wrong dish: Idli Sambar (Large)"
   },
@@ -633,9 +633,9 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    108,
-    30,
-    37
+    55,
+    10,
+    10
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -648,7 +648,7 @@
     "User: option 1",
     "Genie: 1 × Idli Sambar (Large) for ₹272, in about 47 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-VYBSFNGG29, ₹272, arriving in about 47 minutes."
+    "Genie: Done! Your order from Dosa Darbar 58 is placed. Order TW-S5PWV35YES, ₹272, arriving in about 47 minutes."
    ]
   },
   {
@@ -662,13 +662,13 @@
     "code",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    24,
-    28,
-    31
+    13,
+    12,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -681,7 +681,7 @@
     "User: option 1",
     "Genie: 1 × Millet Khichdi (Regular) for ₹338, in about 35 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Green Express 30 is placed. Order TW-MB8MDY93Z9, ₹338, arriving in about 35 minutes."
+    "Genie: Done! Your order from Green Express 30 is placed. Order TW-7XZH4XXKXP, ₹338, arriving in about 35 minutes."
    ]
   },
   {
@@ -695,13 +695,13 @@
     "code",
     "code"
    ],
-   "tools": 5,
+   "tools": 8,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    25,
-    25,
-    25
+    26,
+    10,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -714,7 +714,7 @@
     "User: option 1",
     "Genie: 1 × Idli Sambar (Large) for ₹184, in about 55 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Dosa Junction 98 is placed. Order TW-XGMB7R5P5X, ₹184, arriving in about 55 minutes."
+    "Genie: Done! Your order from Dosa Junction 98 is placed. Order TW-7H58QRRCKX, ₹184, arriving in about 55 minutes."
    ]
   },
   {
@@ -727,12 +727,12 @@
     "rules",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    151,
-    31
+    79,
+    12
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -743,7 +743,7 @@
     "User: मुझे 300 के अंदर मसाला डोसा चाहिए",
     "Genie: 1 × Masala Dosa (Large) for ₹272, in about 18 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Sweet Corner 85 is placed. Order TW-3KVPXXNDZV, ₹272, arriving in about 18 minutes."
+    "Genie: Done! Your order from Sweet Corner 85 is placed. Order TW-3REVVJX78R, ₹272, arriving in about 18 minutes."
    ]
   },
   {
@@ -756,12 +756,12 @@
     "rules",
     "code"
    ],
-   "tools": 5,
+   "tools": 6,
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    47,
-    33
+    18,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -772,7 +772,7 @@
     "User: दो चिकन बिरयानी मंगवा दो",
     "Genie: 2 × Hyderabadi Chicken Biryani (Combo) for ₹818, in about 52 minutes. The total ₹818 is above the usual budget of ₹500. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Urban Express 28 is placed. Order TW-XQZFFDS57Q, ₹818, arriving in about 52 minutes."
+    "Genie: Done! Your order from Urban Express 28 is placed. Order TW-B3QCPWG5SK, ₹818, arriving in about 52 minutes."
    ]
   },
   {
@@ -790,9 +790,9 @@
    "blocked": 0,
    "askedNeedlessly": false,
    "ms": [
-    130,
-    27,
-    32
+    72,
+    12,
+    11
    ],
    "modelMs": [],
    "modelCalls": 0,
@@ -805,7 +805,7 @@
     "User: option 1",
     "Genie: 1 × Fruit Custard for ₹100, in about 37 minutes. Shall I place it?",
     "User: yes",
-    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-4SQZXPZWSP, ₹100, arriving in about 37 minutes."
+    "Genie: Done! Your order from Desi Cafe 55 is placed. Order TW-ASPT6WE453, ₹100, arriving in about 37 minutes."
    ]
   }
  ]
