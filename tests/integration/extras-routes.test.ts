@@ -88,7 +88,18 @@ describe("voice", () => {
     const res = await record(cookie);
     expect(res.status).toBe(503);
     expect(await res.text()).not.toMatch(/quota|test-key/);
+    expect(outside).toHaveBeenCalledTimes(1); // a refusal is not worth asking twice
     expect(JSON.stringify(log.mock.calls)).not.toContain("test-key");
+    log.mockRestore();
+  });
+  it("tries once more after a dropped connection, then gives up politely", async () => {
+    const { cookie } = await signUp();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    outside.mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(Response.json({ text: "masala dosa" }));
+    expect(await (await record(cookie)).json()).toEqual({ text: "masala dosa" });
+    outside.mockReset().mockRejectedValue(new TypeError("fetch failed"));
+    expect((await record(cookie)).status).toBe(503);
+    expect(outside).toHaveBeenCalledTimes(2);
     log.mockRestore();
   });
   it("limits how often one person can record", async () => {

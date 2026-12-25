@@ -16,7 +16,10 @@
     "test:watch": "node scripts/vitest.mjs",
     "check": "npm run typecheck && npm run lint && npm run test",
     "eval": "tsx --env-file-if-exists=.env evals/run.ts",
+    "eval:outside": "tsx --env-file-if-exists=.env evals/outside.ts",
     "attack": "tsx scripts/attack.ts",
+    "speed": "tsx scripts/speed.ts",
+    "scan:secrets": "node scripts/secret-scan.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local src/db/seed.ts"

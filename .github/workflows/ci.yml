@@ -24,3 +24,17 @@ jobs:
       - if: matrix.task == 'typecheck'
         run: npx next typegen
       - run: npm run ${{ matrix.task }}
+
+  safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the scan reads every commit, not just the newest
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: node scripts/secret-scan.mjs
+      - run: npm audit --omit=dev --audit-level=high

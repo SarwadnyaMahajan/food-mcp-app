@@ -10,6 +10,7 @@ import { myGroup } from "@/core/groups";
 import { trackOrder } from "@/core/orders";
 import { getDb } from "@/db/client";
 import { conversations, messages } from "@/db/schema";
+import { cleanUpDaily } from "@/server/cleanup";
 import { readJson, respond } from "@/server/http";
 import { createSharedLimiter } from "@/server/rate-limit";
 import { requireCaller } from "@/server/session";
@@ -79,6 +80,7 @@ export async function POST(req: Request): Promise<Response> {
   after(async () => {
     const id = await answered.promise;
     if (id) await summariseIfLong(db, id, { providers, breaker, mayUseModel });
+    await cleanUpDaily(db);
   });
 
   const encoder = new TextEncoder();

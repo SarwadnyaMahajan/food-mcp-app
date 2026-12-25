@@ -20,9 +20,8 @@ const TOOL_LABELS: Record<string, string> = {
 };
 const REFUSED: Record<string, string> = { OVER_MAX_TOTAL: "over your limit", RESTAURANT_CONFLICT: "one restaurant per order", NEEDS_RECONFIRMATION: "needs a second yes", CART_CHANGED: "the cart changed", CONFIRMATION_EXPIRED: "the preview expired" };
 const STATUSES = [["PLACED", "Placed"], ["ACCEPTED", "Accepted"], ["PREPARING", "Preparing"], ["OUT_FOR_DELIVERY", "Out for delivery"], ["DELIVERED", "Delivered"]] as const;
-const starters = (hour = new Date().getHours()) => [
-  "Something spicy under ₹300 in 30 minutes", hour < 11 ? "A quick breakfast" : hour < 16 ? "A light lunch" : "Show me paneer for two", "Kuch meetha dikhao", "मसाला डोसा चाहिए",
-];
+const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Kuch meetha dikhao", "मुझे पनीर चाहिए"];
+type Ideas = { meal: string; usual: { restaurant: string; items: string[] } | null; dishes: { name: string; price: number; eta_minutes: number }[] };
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const answeredBy = (by?: string) => (!by || by === "code" || by === "rules" ? "no AI used" : `with ${by}`);
@@ -71,6 +70,7 @@ export function Chat({ name }: { name: string }) {
   const [cartOpen, setCartOpen] = useState(false);
   const [group, setGroup] = useState<Group | null>(null);
   const [voice, setVoice] = useState(false);
+  const [ideas, setIdeas] = useState<Ideas | null>(null);
   const speaker = useRef<Speaker | null>(null);
   const busyNow = useRef(false);
   const conversation = useRef<string | null>(null);
@@ -96,6 +96,11 @@ export function Chat({ name }: { name: string }) {
   }, [turns]);
 
   useEffect(() => { busyNow.current = busy; }, [busy]);
+  const empty = turns.length === 0;
+  useEffect(() => {
+    // Only a bonus, so if it fails the page simply shows the fixed examples.
+    if (empty) api<Ideas>("/api/suggestions").then(setIdeas, () => {});
+  }, [empty]);
   const code = group?.code;
   useEffect(() => {
     if (!code) return;
@@ -198,7 +203,17 @@ export function Chat({ name }: { name: string }) {
             <div className="starters">
               <h1>What are you craving, {name}?</h1>
               <p className="muted">I only suggest dishes that suit your profile, and I never order until you say yes.</p>
-              <div>{starters().map((s) => <button key={s} className="btn" onClick={() => send(s)}>{s}</button>)}</div>
+              {ideas?.usual && (
+                <button className="btn main usual" onClick={() => send("my usual")}>Your usual from {ideas.usual.restaurant}?<small>{ideas.usual.items.join(", ")}</small></button>
+              )}
+              {!!ideas?.dishes.length && (
+                <>
+                  <h2>Good for {ideas.meal}</h2>
+                  <div>{ideas.dishes.map((d) => <button key={d.name} className="btn" onClick={() => send(d.name)}>{d.name} <span className="muted num">{rupees(d.price)}, {d.eta_minutes} min</span></button>)}</div>
+                  <h2>Or just say it</h2>
+                </>
+              )}
+              <div>{STARTERS.map((s) => <button key={s} className="btn" onClick={() => send(s)}>{s}</button>)}</div>
             </div>
           ) : (
             <ol aria-live="polite">
@@ -242,6 +257,7 @@ export function Chat({ name }: { name: string }) {
         </div>
         <div className="say">
           {notice && <p className="error" role="alert">{notice}</p>}
+          {!empty && !busy && <button className="btn link fresh" onClick={() => { conversation.current = null; setTurns([]); setNotice(""); input.current?.focus(); }}>New chat</button>}
           <form onSubmit={submit}>
             <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={500} aria-label="Message Genie" placeholder="Try: something spicy under 300, no peanuts" autoComplete="off" />
             {voice && (

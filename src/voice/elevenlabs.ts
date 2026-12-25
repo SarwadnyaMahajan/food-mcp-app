@@ -12,9 +12,14 @@ async function ask(path: string, init: RequestInit, timeoutMs: number): Promise<
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) throw new DomainError("VOICE_OFF", "Voice is not available right now.", "Please type instead.");
   let res: Response | null = null;
-  try {
-    res = await fetch(`${API}${path}`, { ...init, headers: { ...init.headers, "xi-api-key": key }, signal: AbortSignal.timeout(timeoutMs) });
-  } catch {}
+  // A dropped connection or a server fault gets one more try. A refusal, such as "out of credits", does not.
+  for (let attempt = 0; attempt < 2 && (!res || res.status >= 500); attempt++) {
+    try {
+      res = await fetch(`${API}${path}`, { ...init, headers: { ...init.headers, "xi-api-key": key }, signal: AbortSignal.timeout(timeoutMs) });
+    } catch {
+      res = null;
+    }
+  }
   if (res?.ok) return res;
   // The body can repeat what was said, so only the status is logged.
   console.error(JSON.stringify({ level: "warn", source: "voice", path: path.split("/")[1], status: res?.status ?? "no answer" }));
@@ -29,7 +34,7 @@ export async function listen(audio: Blob): Promise<string> {
   form.set("language_code", "hi");
   form.set("secondary_language_codes", "en");
   form.set("tag_audio_events", "false");
-  const data = (await (await ask("/speech-to-text", { method: "POST", body: form }, 12_000)).json()) as { text?: string };
+  const data = (await (await ask("/speech-to-text", { method: "POST", body: form }, 7_000)).json()) as { text?: string };
   return (data.text ?? "").trim();
 }
 
@@ -56,6 +61,6 @@ export function speakable(text: string): string {
 export async function speak(text: string): Promise<ReadableStream<Uint8Array>> {
   const res = await ask(`/text-to-speech/${VOICE}/stream?output_format=mp3_22050_32`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, model_id: "eleven_flash_v2_5" }),
-  }, 10_000);
+  }, 8_000);
   return res.body!;
 }
