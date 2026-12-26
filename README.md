@@ -276,7 +276,7 @@ Evals judge the final order. We also held ten messy conversations with it, the w
 |---|---|
 | Messages, dishes, the cart and the scooter that follows an order | [Motion](https://motion.dev), formerly Framer Motion |
 | Slide to order, the live order card, rolling quantities, the microphone bars and the marker on the headline | Adapted from [Kokonut UI](https://kokonutui.com), see [THIRD_PARTY.md](THIRD_PARTY.md) |
-| The example chat on the welcome page, and the tick when an order is placed | [GSAP](https://gsap.com) |
+| The scene on the welcome page, where the food rides home after the yes, and the tick when an order is placed | [GSAP](https://gsap.com) |
 | The 20-second film on the welcome page | [Remotion](https://www.remotion.dev), in its own folder `video/`, so the site never installs it |
 
 - Motion only follows what really happened. Prices appear at once and never count up, and an old chat opens without replaying itself.

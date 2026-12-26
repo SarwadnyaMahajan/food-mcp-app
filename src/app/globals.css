@@ -55,7 +55,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 
 /* Signed out */
 .welcome { min-height: 100dvh; display: grid; grid-template-columns: 1.15fr 1fr; background: var(--card); }
-.welcome .pitch { background: var(--wall) var(--wall-art); padding: clamp(1.5rem, 5vw, 4.5rem); display: flex; flex-direction: column; justify-content: center; gap: 1.5rem; }
+.welcome .pitch::before { content: ""; position: absolute; z-index: -1; inset: -208px 0 0 -216px; background: var(--wall-art); }
+.welcome .pitch { position: relative; isolation: isolate; overflow: hidden; background: var(--wall); padding: clamp(1.5rem, 5vw, 4.5rem); display: flex; flex-direction: column; justify-content: center; gap: 1.5rem; }
 .welcome .pitch h1 { font-size: clamp(2.25rem, 5vw, 4rem); max-width: 13ch; }
 .welcome .pitch > p { max-width: 46ch; font-size: 1.125rem; }
 .more { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
@@ -66,8 +67,30 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .film video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #0b141a; margin-bottom: .75rem; }
 .phone .bar { padding-top: .375rem; }
 a.btn.start { display: none; }
-.phone { max-width: 30rem; border-radius: 14px; overflow: hidden; background: var(--wall); box-shadow: 0 6px 24px rgb(11 20 26 / .18); }
-.sample { list-style: none; margin: 0; padding: 1rem; display: grid; gap: .625rem; }
+.phone { border-radius: 14px; overflow: hidden; background: var(--wall); box-shadow: 0 0 0 1px var(--line), 0 6px 24px rgb(11 20 26 / .18); }
+.sample { position: relative; list-style: none; margin: 0; padding: .875rem 1rem; display: grid; gap: .625rem; }
+.screen { height: 16rem; overflow: hidden; }
+
+/* The road is the top edge of the chat: the shop on the left, home on the right. */
+.scene { width: 100%; max-width: 34rem; }
+.lane { position: relative; height: 50px; margin: 0 .25rem; }
+.lane > * { position: absolute; bottom: 0; overflow: visible; }
+.lane .home { right: 0; }
+.lane .scooter { left: 54px; }
+.lane path, .lane .wheel { stroke-linecap: round; stroke-linejoin: round; }
+.lane .wall { fill: var(--card); stroke: var(--line); }
+.shop .roof, .lane .box { fill: var(--amber); }
+.home .roof, .lane .helmet { fill: var(--act); }
+.lane .hole { fill: var(--line); }
+.lane .glow { fill: var(--amber); opacity: 0; }
+.lane .frame { fill: none; stroke: var(--act); stroke-width: 5; }
+.lane .skin { fill: none; stroke: var(--ink); stroke-width: 5; }
+.lane .visor { fill: none; stroke: var(--card); stroke-width: 3; }
+.lane .mark { fill: #17603a; }
+.lane .wheel { fill: var(--card); stroke: var(--ink); stroke-width: 3; }
+.lane .wheel path { stroke-width: 1.5; }
+.lane .wind { fill: none; stroke: var(--muted); stroke-width: 2; opacity: 0; }
+.lane .here { right: 126px; bottom: 12px; padding: .0625rem .5rem; border-radius: 8px; background: var(--act); color: var(--on-act); font-size: .8125rem; font-weight: 600; opacity: 0; }
 .welcome .door { display: grid; place-items: center; padding: clamp(1.5rem, 4vw, 3rem); }
 
 /* The first questions, and the address book over the chat */
@@ -345,7 +368,24 @@ aside.cart .bar { position: sticky; top: 0; z-index: 1; }
 /* Laptops: every page uses the width it has. */
 @media (min-width: 48.01rem) {
   .welcome .pitch { padding-inline: max(clamp(1.5rem, 5vw, 4.5rem), calc(50% - 17rem)); }
-  .phone { max-width: 34rem; }
+}
+/* Laptops whose display is enlarged have little height. The welcome page still fits without scrolling. */
+@media (min-width: 48.01rem) and (max-height: 50rem) {
+  .welcome .pitch { padding-block: 1.25rem; gap: .875rem; }
+  .welcome .pitch h1 { font-size: clamp(2.25rem, min(5vw, 8.5vh), 4rem); }
+  .welcome .pitch > p { font-size: 1rem; max-width: 58ch; }
+  .screen { height: clamp(7rem, 80dvh - 19.25rem, 16rem); }
+  .welcome .door { padding-block: 1rem; }
+  .door .form { gap: clamp(.5rem, 2.2dvh - .25rem, 1rem); }
+  .door .field:has(small) { grid-template-columns: auto 1fr; }
+  .door .field small { grid-area: 1 / 2; justify-self: end; align-self: end; }
+  .door .field input { grid-column: 1 / -1; }
+  .door .or { gap: .25rem; text-align: center; }
+}
+@media (min-width: 48.01rem) and (max-height: 42rem) and (pointer: fine) {
+  .door .btn, .door .field input { min-height: 40px; }
+  .door .btn.link { min-height: 32px; padding-block: .125rem; }
+  .door .form h2 { font-size: 1.375rem; }
 }
 @media (min-width: 64rem) {
   .settings.cards { width: min(100%, 84rem); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; padding: 2rem 2rem 4rem; }
@@ -459,8 +499,13 @@ aside.cart .bar { position: sticky; top: 0; z-index: 1; }
 /* Hidden only until the welcome chat plays. If its script never comes, all of it appears by itself. */
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   .sample li { opacity: 0; animation: appear .3s 3s forwards; }
+  .welcome .pitch::before { animation: drift 48s linear infinite; }
+  .pitch:has(.stopped)::before { animation-play-state: paused; }
 }
 @keyframes appear { to { opacity: 1; } }
+@keyframes drift { to { transform: translate(216px, 208px); } }
+/* Nothing moves, so there is nothing to pause, and the whole chat can be read. */
+@media (scripting: none), (prefers-reduced-motion: reduce) { .hold { display: none; } .screen { overflow-y: auto; } }
 /* The cart and the chat list slide in where they cover the screen. */
 @media (max-width: 74rem) and (prefers-reduced-motion: no-preference) {
   aside.cart { translate: 100% 0; transition: translate .26s cubic-bezier(.2, .8, .2, 1), display .26s allow-discrete; }
