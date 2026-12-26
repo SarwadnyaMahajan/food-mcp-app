@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ATTACKS } from "@/attacks/attacks";
 import { cachedAudit } from "@/audit/cached";
 import { AttackLab } from "@/ui/AttackLab";
+import { Smooth } from "@/ui/Smooth";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Attack Lab, Twiggy Genie" };
@@ -16,7 +17,7 @@ export default async function AttackLabPage() {
         <section>
           <h1>Try to break it</h1>
           <p>Genie’s rules live in code, not in a prompt. This page attacks our own MCP server with throwaway accounts and shows what it answers. Nothing here is staged: the calls go through the same endpoint code that serves outside assistants.</p>
-          <AttackLab attacks={ATTACKS.map(({ id, title, attempt }) => ({ id, title, attempt }))} />
+          <Smooth><AttackLab attacks={ATTACKS.map(({ id, title, attempt }) => ({ id, title, attempt }))} /></Smooth>
         </section>
         <section>
           <h2>Every order, checked again</h2>

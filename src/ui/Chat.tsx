@@ -1,13 +1,15 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import type { Cart, ChatEvent, Order } from "@/agent/genie";
 import { api } from "./api";
 import { CartPanel, statusLabel } from "./CartPanel";
 import { ChatList, type ChatSummary } from "./ChatList";
 import type { Group } from "./GroupBox";
 import { Avatar, BackIcon, BagIcon, BinIcon, MicIcon, SendIcon } from "./icons";
-import { Message, rupees, type Turn } from "./Message";
+import { isNew, Message, rupees, type Turn } from "./Message";
 import { dayLabel } from "./time";
 import { createSpeaker, useMic, type Speaker } from "./voice";
 
@@ -16,6 +18,8 @@ type Saved = { conversation_id: string | null; messages: { id: number; role: "us
 type Ideas = { meal: string; usual: { restaurant: string; items: string[] } | null; dishes: { name: string; price: number; eta_minutes: number }[] };
 
 const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Kuch meetha dikhao", "मुझे पनीर चाहिए"];
+/** Loaded only when someone is about to order. */
+const party = () => import("./celebrate").catch(() => null);
 const finished = (o: Order) => o.status === "DELIVERED" || o.status === "CANCELLED";
 
 export function Chat({ name }: { name: string }) {
@@ -62,8 +66,10 @@ export function Chat({ name }: { name: string }) {
     const newest = bottom.current?.previousElementSibling as HTMLElement | null | undefined;
     const room = newest?.closest(".log")?.clientHeight ?? 0;
     // A message taller than the screen, such as a full menu, is read from its top.
+    // New messages glide in. An opened chat starts at its end, with nothing to watch.
+    const behavior = isNew(turns.at(-1)) && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant";
     // Braces matter: newer browsers return a promise here, and React would call it as a cleanup function.
-    void (newest && newest.offsetHeight > room ? newest.scrollIntoView({ block: "start" }) : bottom.current?.scrollIntoView({ block: "end" }));
+    void (newest && newest.offsetHeight > room ? newest.scrollIntoView({ block: "start", behavior }) : bottom.current?.scrollIntoView({ block: "end", behavior }));
   }, [turns, busy]);
 
   useEffect(() => { busyNow.current = busy; }, [busy]);
@@ -109,6 +115,7 @@ export function Chat({ name }: { name: string }) {
     const id = crypto.randomUUID();
     let reply = "";
     let repeated = false;
+    let placed = false;
     speaker.current?.quiet();
     setBusy(true);
     setNotice("");
@@ -127,11 +134,17 @@ export function Chat({ name }: { name: string }) {
         reply = `${reply} ${e.text}`.trim();
         update((t) => ({ ...t, at: t.text ? t.at : Date.now(), text: `${t.text} ${e.text}`.trim() }));
       }
-      else if (e.type === "tool") update((t) => ({ ...t, tools: [...(t.tools ?? []), e] }));
+      else if (e.type === "tool") {
+        placed ||= e.name === "place_order" && e.ok;
+        update((t) => ({ ...t, tools: [...(t.tools ?? []), e] }));
+      }
       else if (e.type === "options") update((t) => ({ ...t, options: e.dishes }));
       else if (e.type === "choices") update((t) => ({ ...t, choices: e.choices }));
       else if (e.type === "waiting") update((t) => ({ ...t, place: e.place }));
-      else if (e.type === "preview") update((t) => ({ ...t, preview: e }));
+      else if (e.type === "preview") {
+        update((t) => ({ ...t, preview: e }));
+        void party(); // so it is ready when the order is placed
+      }
       else if (e.type === "cart") setCart(e.cart);
       else if (e.type === "order") {
         status.current = e.order.status;
@@ -158,6 +171,8 @@ export function Chat({ name }: { name: string }) {
       }
       // A weak network made the browser send this twice. The first one was answered, so show that answer.
       if (repeated && conversation.current) await load(conversation.current);
+      // The message is complete by now, so the tick lands on its corner.
+      if (placed) void party().then((p) => setTimeout(() => p?.celebrate(bottom.current?.previousElementSibling?.querySelector(".bubble")), 120));
       // A spoken question gets a spoken answer.
       if (spoken && reply && conversation.current) void speaker.current?.say(conversation.current, reply);
     } catch (err) {
@@ -236,16 +251,18 @@ export function Chat({ name }: { name: string }) {
           <Avatar />
           <div className="who"><b>Genie</b><span>{thinking ? "typing…" : recording ? "listening…" : "online"}</span></div>
           <button className="icon bag" aria-label={`Open the cart, ${count} ${count === 1 ? "item" : "items"}, ${rupees(cart?.total ?? 0)}`} onClick={() => setView("cart")}>
-            <BagIcon />{count > 0 && <span className="count num">{count}</span>}
+            <BagIcon />{count > 0 && <m.span key={count} className="count num" initial={{ scale: 1.5 }} animate={{ scale: 1 }}>{count}</m.span>}
           </button>
         </header>
-        {order && !finished(order) && (
-          <button className="pinned" onClick={() => setView("cart")}><b>{statusLabel(order.status)}</b><span>{order.restaurant.name}, <span className="num">{rupees(order.total)}</span></span></button>
-        )}
+        <AnimatePresence initial={false}>
+          {order && !finished(order) && (
+            <m.button key="pinned" className="pinned" initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} onClick={() => setView("cart")}><b>{statusLabel(order.status)}</b><span>{order.restaurant.name}, <span className="num">{rupees(order.total)}</span></span></m.button>
+          )}
+        </AnimatePresence>
         <div className="log">
           <p className="rule">Genie only suggests dishes that suit your profile, and never orders until you say yes.</p>
           {empty && !busy ? (
-            <div className="starters">
+            <m.div className="starters" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
               <div className="bubble"><h1>What are you craving, {name}?</h1><p>Type it, say it, or tap an idea.</p></div>
               {ideas?.usual && (
                 <button className="btn main usual" onClick={() => send("my usual")}>Your usual from {ideas.usual.restaurant}?<small>{ideas.usual.items.join(", ")}</small></button>
@@ -253,12 +270,12 @@ export function Chat({ name }: { name: string }) {
               {!!ideas?.dishes.length && (
                 <>
                   <h2>Good for {ideas.meal}</h2>
-                  <div>{ideas.dishes.map((d) => <button key={d.name} className="btn" onClick={() => send(d.name)}>{d.name} <span className="muted num">{rupees(d.price)}, {d.eta_minutes} min</span></button>)}</div>
+                  <div>{ideas.dishes.map((d, i) => <m.button key={d.name} className="btn" initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.05 }} onClick={() => send(d.name)}>{d.name} <span className="muted num">{rupees(d.price)}, {d.eta_minutes} min</span></m.button>)}</div>
                   <h2>Or just say it</h2>
                 </>
               )}
               <div>{STARTERS.map((s) => <button key={s} className="btn" onClick={() => send(s)}>{s}</button>)}</div>
-            </div>
+            </m.div>
           ) : (
             <ol aria-live="polite">
               {turns.map((t, i) => (

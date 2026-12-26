@@ -14,6 +14,8 @@ Live: https://food-mcp-app.vercel.app
 
 For a test login, sign up with any made-up email. We do not verify addresses, and each account has its own cart and orders.
 
+[![Watch the 20-second film](public/film-poster.jpg)](https://food-mcp-app.vercel.app/film.mp4)
+
 ## What works
 
 | Requirement | Status |
@@ -259,6 +261,19 @@ Evals judge the final order. We also held ten messy conversations with it, the w
 | Nothing: a friend's tap reached us twice on a bad connection | Add the dish twice | Count each tap once |
 | "i wanna see the full menu", then "urban junction" | Let the AI say the place does not exist | List the open restaurants, then show the whole menu of Urban Junction 109 |
 | "do you deliver to Pune?" from Delhi | Let the AI say yes, which was wrong | Answer from the profile, in code |
+
+## Motion
+
+| Where | With |
+|---|---|
+| Messages, dishes, the cart and the scooter that follows an order | [Motion](https://motion.dev), formerly Framer Motion |
+| The example chat on the welcome page, and the tick when an order is placed | [GSAP](https://gsap.com) |
+| The 20-second film on the welcome page | [Remotion](https://www.remotion.dev), in its own folder `video/`, so the site never installs it |
+
+- Motion only follows what really happened. Prices appear at once and never count up, and an old chat opens without replaying itself.
+- People who ask their device for less motion get at most a short fade.
+- If a script does not load, nothing stays hidden.
+- Render the film with `cd video`, `npm install`, `npm run render`. Remotion is free for individuals and companies of up to three people. A larger company needs a licence to render it again.
 
 ## Voice
 

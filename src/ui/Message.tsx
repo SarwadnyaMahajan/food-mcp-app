@@ -1,5 +1,7 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import type { ChatEvent, Order, Preview } from "@/agent/genie";
 import type { ShownDish } from "@/agent/state";
 import { MicIcon, Ticks } from "./icons";
@@ -19,6 +21,13 @@ const TOOL_LABELS: Record<string, string> = {
 const REFUSED: Record<string, string> = { OVER_MAX_TOTAL: "over your limit", RESTAURANT_CONFLICT: "one restaurant per order", NEEDS_RECONFIRMATION: "needs a second yes", CART_CHANGED: "the cart changed", CONFIRMATION_EXPIRED: "the preview expired" };
 /** Replies that end in a yes or no question get buttons, also after a reload. */
 const ASKS = /(?:Shall I|Are you sure)[^?]*\?\s*$/;
+
+/** Saved messages have the database's number, new ones a random id. */
+export const isNew = (t?: Turn) => !!t && !/^\d+$/.test(t.id);
+/** A new message grows out of its own corner. Messages from an opened chat are simply there. */
+const arrive = (fresh: boolean, side: "left" | "right" | "center") => ({ initial: fresh && { opacity: 0, y: 12, scale: 0.94 }, animate: { opacity: 1, y: 0, scale: 1 }, style: { originX: side === "left" ? 0 : side === "right" ? 1 : 0.5, originY: 0 } });
+/** Rows follow each other quickly. A long menu does not take longer than a short one. */
+const row = (i: number) => ({ initial: { opacity: 0, x: -8 }, animate: { opacity: 1, x: 0 }, transition: { delay: Math.min(i, 8) * 0.04 } });
 
 export const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const answeredBy = (by?: string) => (!by || by === "code" || by === "rules" ? "no AI used" : `with ${by}`);
@@ -48,30 +57,31 @@ function Bill({ preview }: { preview: Preview }) {
 
 /** One message. `live` is true for the newest one, while its buttons still mean something. */
 export function Message({ turn: t, live, busy, onSend }: { turn: Turn; live: boolean; busy: boolean; onSend: (text: string) => void }) {
-  if (t.role === "note") return <li className="turn note"><p>{t.text}, {clockTime(t.at)}</p></li>;
+  const fresh = isNew(t);
+  if (t.role === "note") return <m.li className="turn note" {...arrive(fresh, "center")}><p>{t.text}, {clockTime(t.at)}</p></m.li>;
   const waiting = t.role === "assistant" && !t.text && live && busy;
   const ready = live && !busy;
   return (
-    <li className={`turn ${t.role}`}>
+    <m.li className={`turn ${t.role}`} {...arrive(fresh, t.role === "user" ? "right" : "left")}>
       <div className={`bubble ${t.failed ? "error" : ""} ${waiting ? "dots" : ""}`}>
         <span className="sr">{t.role === "user" ? "You: " : "Genie: "}</span>
         {t.preview && <Bill preview={t.preview.preview} />}
-        {waiting ? <span className="typing" role="status" aria-label="Genie is typing"><i /><i /><i />{t.place && <small>{t.place === 1 ? "Many people are asking. You are next." : `Many people are asking. You are number ${t.place} in line.`}</small>}</span> : <p>{t.text}</p>}
+        {waiting ? <span className="typing" role="status" aria-label="Genie is typing"><i /><i /><i />{t.place && <small>{t.place === 1 ? "Many people are asking. You are next." : `Many people are asking. You are number ${t.place} in line.`}</small>}</span> : <m.p initial={fresh && t.role === "assistant" && { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>{t.text}</m.p>}
         {t.options && (
           <ol className="options">
             {t.options.map((d, i) => (
-              <li key={d.id}>
+              <m.li key={d.id} {...row(i)}>
                 <button disabled={!ready} onClick={() => onSend(`option ${i + 1}`)}>
                   <span className="n">{i + 1}</span><b>{d.name}</b><span className="num">{rupees(d.price)}</span>
                   <small>{d.restaurant}, {d.eta} min, rated {d.rating}, spice {d.spice} of 5</small>
                 </button>
-              </li>
+              </m.li>
             ))}
           </ol>
         )}
         {t.choices && (
           <ul className="options choices">
-            {t.choices.map((c) => <li key={c.label}><button disabled={!ready} onClick={() => onSend(c.say)}><b>{c.label}</b><small>{c.detail}</small></button></li>)}
+            {t.choices.map((c, i) => <m.li key={c.label} {...row(i)}><button disabled={!ready} onClick={() => onSend(c.say)}><b>{c.label}</b><small>{c.detail}</small></button></m.li>)}
           </ul>
         )}
         {!waiting && (
@@ -83,12 +93,14 @@ export function Message({ turn: t, live, busy, onSend }: { turn: Turn; live: boo
           </div>
         )}
       </div>
-      {ready && (t.preview || (t.role === "assistant" && !t.options && ASKS.test(t.text))) && (
-        <div className="replies">
-          <button onClick={() => onSend("yes")}>{t.preview ? "Yes, place it" : "Yes"}</button>
-          <button onClick={() => onSend("no")}>{t.preview ? "Not yet" : "No"}</button>
-        </div>
-      )}
-    </li>
+      <AnimatePresence initial={fresh}>
+        {ready && (t.preview || (t.role === "assistant" && !t.options && ASKS.test(t.text))) && (
+          <m.div className="replies" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+            <button onClick={() => onSend("yes")}>{t.preview ? "Yes, place it" : "Yes"}</button>
+            <button onClick={() => onSend("no")}>{t.preview ? "Not yet" : "No"}</button>
+          </m.div>
+        )}
+      </AnimatePresence>
+    </m.li>
   );
 }

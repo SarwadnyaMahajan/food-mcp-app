@@ -1,5 +1,6 @@
 "use client";
 
+import * as m from "motion/react-m";
 import { useState } from "react";
 import type { AttackResult } from "@/attacks/attacks";
 
@@ -56,9 +57,9 @@ export function AttackLab({ attacks }: { attacks: Plan[] }) {
           return (
             <li key={a.id} className={r ? (r.held ? "held" : "broken") : a.id === next ? "now" : ""}>
               <h3>{a.title}</h3>
-              <span className="verdict">{r ? (r.held ? "Held" : "Broken") : a.id === next ? "Trying" : ""}</span>
+              <span className="verdict">{r ? <m.b key="done" initial={{ opacity: 0, scale: 1.6 }} animate={{ opacity: 1, scale: 1 }}>{r.held ? "Held" : "Broken"}</m.b> : a.id === next ? "Trying" : ""}</span>
               <p className="muted">{a.attempt}</p>
-              {r && <p className="answer">{r.reply} <span className="muted num">{r.ms} ms</span></p>}
+              {r && <m.p className="answer" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>{r.reply} <span className="muted num">{r.ms} ms</span></m.p>}
             </li>
           );
         })}
