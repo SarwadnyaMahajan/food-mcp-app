@@ -1,6 +1,5 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ATTACKS } from "@/attacks/attacks";
 import { getAuth } from "@/server/auth";
 import { loadProfile } from "@/server/session";
@@ -8,6 +7,7 @@ import { AuthForm } from "@/ui/AuthForm";
 import { ChatScreen } from "@/ui/ChatScreen";
 import { Film } from "@/ui/Film";
 import { Sample } from "@/ui/Sample";
+import { Welcome } from "@/ui/Welcome";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +26,8 @@ export default async function Home() {
       </div>
     );
   }
-  if (!(await loadProfile(session.user.id))) redirect("/profile");
-  return <ChatScreen name={session.user.name.split(" ")[0] ?? "there"} />;
+  const name = session.user.name.split(" ")[0] ?? "there";
+  const profile = await loadProfile(session.user.id);
+  if (!profile) return <Welcome name={name} />;
+  return <ChatScreen name={name} diet={profile.diet} allergens={profile.allergens} />;
 }

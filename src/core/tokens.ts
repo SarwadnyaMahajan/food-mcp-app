@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Db, Tx } from "@/db/client";
 import { mcpTokens, profiles, users } from "@/db/schema";
+import { atChosenAddress } from "./addresses";
 import { EVAL_TOKEN_TTL_DAYS, type City } from "./constants";
 import { parseProfile, type Profile } from "./profile";
 
@@ -51,5 +52,5 @@ export async function authenticate(db: Db, authorization: string | null): Promis
     .limit(1);
   if (!row) return null;
   const { userId, diet, allergens, city, budget, lat, lng } = row.profile;
-  return { userId, readOnly: row.readOnly, profile: { diet, allergens, city: city as City, budget, lat, lng } };
+  return atChosenAddress(db, { userId, readOnly: row.readOnly, profile: { diet, allergens, city: city as City, budget, lat, lng } });
 }

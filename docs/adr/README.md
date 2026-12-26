@@ -40,3 +40,6 @@ A new chat feels like a new order. With one cart per person, yesterday's dishes 
 
 ## 13. Hinglish from a phrasebook, not from the AI
 Most replies are written by code, so they were English even when the question was Hinglish. Asking a model to translate would add seconds, use the free quota and could change a price or an allergy. A phrasebook does it at once, and a test checks that every sentence keeps its numbers and names. **The cost:** a new sentence needs a Hinglish line, or the test fails. **Reconsider if** Genie should speak several more languages.
+
+## 14. An allergy is remembered, a note is not trusted
+"I am allergic to milk" is saved in the profile at once, because asking again is annoying and forgetting is dangerous. Chat can only add allergies. Removing one is done by hand in the profile. "No dairy today" and "my friend is allergic to nuts" stay in that chat. A note for the chef is only text that a kitchen may overlook, so an allergy written there also becomes a rule. **The cost:** someone who misspeaks has to open the profile to undo it.

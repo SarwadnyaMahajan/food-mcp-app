@@ -37,7 +37,11 @@ export const inputs = {
     exclude_allergens: allergens.optional().describe("Allergens the user mentioned. Kept on this cart until it is ordered."),
   }),
   view_cart: z.object({}),
-  preview_order: z.object({ max_total: z.number().positive().max(1_000_000).optional().describe("The user's limit for the whole order, in rupees") }),
+  preview_order: z.object({
+    max_total: z.number().positive().max(1_000_000).optional().describe("The user's limit for the whole order, in rupees"),
+    deliver_to: z.string().min(1).max(40).optional().describe('Name of a saved address, for example "Office". Leave out to keep the current one.'),
+    note_to_chef: z.string().max(140).optional().describe("The user's own words for the kitchen. Kept on this cart until it is ordered. An empty text removes it. Allergies belong in exclude_allergens."),
+  }),
   place_order: z.object({ confirmation_id: z.string().min(1).max(100).describe("From preview_order, after the user said yes") }),
   track_order: z.object({ order_id: z.string().min(1).max(40).optional().describe("Leave out for the latest order") }),
   cancel_order: z.object({ order_id: z.string().min(1).max(40) }),
@@ -46,12 +50,12 @@ export const inputs = {
 const cart = z.object({
   empty: z.boolean(), restaurant: place.nullable(),
   items: z.array(line.extend({ spice_level: z.number(), blocked_reasons: z.array(problem) })),
-  total: z.number(), eta_minutes: z.number().nullable(), exclude_allergens: z.array(z.string()), over_budget: z.boolean(), can_preview: z.boolean(),
+  total: z.number(), eta_minutes: z.number().nullable(), exclude_allergens: z.array(z.string()), deliver_to: z.string(), note_to_chef: z.string(), over_budget: z.boolean(), can_preview: z.boolean(),
 });
 
 const status = z.enum(ORDER_STATUSES);
 const order = z.object({
-  order_id: z.string(), status, restaurant: place, items: z.array(line), total: z.number(), address: z.string(), eta_minutes: z.number(),
+  order_id: z.string(), status, restaurant: place, items: z.array(line), total: z.number(), address: z.string(), note_to_chef: z.string(), eta_minutes: z.number(),
   placed_at: z.string(), history: z.array(z.object({ status, at: z.string() })), can_cancel: z.boolean(), simulated: z.literal(true),
 });
 
@@ -70,7 +74,7 @@ export const outputs = {
   add_to_cart: cart,
   view_cart: cart,
   preview_order: z.object({
-    confirmation_id: z.string(), expires_at: z.string(), restaurant: place, items: z.array(line), total: z.number(), address: z.string(),
+    confirmation_id: z.string(), expires_at: z.string(), restaurant: place, items: z.array(line), total: z.number(), address: z.string(), note_to_chef: z.string(),
     eta_minutes: z.number(), safety_check: z.object({ diet: z.string(), allergens_avoided: z.array(z.string()), passed: z.literal(true) }),
     warnings: z.array(z.string()), requires_second_confirmation: z.boolean(), next_step: z.string(),
   }),

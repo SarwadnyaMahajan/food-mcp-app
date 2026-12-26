@@ -50,6 +50,13 @@
       "when": 1798286393965,
       "tag": "0006_chat_carts",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798301849774,
+      "tag": "0007_addresses",
+      "breakpoints": true
     }
   ]
 }

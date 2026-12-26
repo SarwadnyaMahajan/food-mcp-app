@@ -92,6 +92,8 @@ erDiagram
   users ||--|| profiles : has
   users ||--o{ mcp_tokens : "signs in with"
   users ||--o{ chat_carts : owns
+  users ||--o{ addresses : saves
+  addresses |o--o{ chat_carts : "is chosen for"
   conversations |o--o| chat_carts : "has its own"
   chat_carts ||--o{ chat_cart_items : holds
   users ||--o{ confirmations : "is shown"
@@ -110,6 +112,7 @@ erDiagram
 
 - Every cart, order, chat and token belongs to one user, and that user id comes only from the token or session.
 - Each chat has its own cart, and outside assistants share one more, because they have no chat with us. The browser names the chat, and the server checks that it belongs to the signed-in person. The MCP tools have no such setting, so a model cannot reach another cart. The older `carts` and `cart_items` tables are unused and stay for one release, so that a rollback works.
+- The main address is in the profile, and others are in `addresses`. A cart remembers its own choice and the chef's note. Changing either cancels an open confirmation. Search, delivery area and times follow the chosen address.
 - An order keeps its own copy of names, prices, diet and avoided allergens, so later changes do not rewrite history.
 - The food dictionary (`concepts`) links dishes to ingredients and allergens. Only facts marked as certain may block a dish.
 - Order status is worked out from the clock when someone looks, and each step is stored with its due time. No background worker is needed.

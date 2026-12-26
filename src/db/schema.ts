@@ -35,6 +35,26 @@ export const profiles = pgTable(
   ],
 );
 
+/** More places to deliver to, also other people's. The main address is in the profile. */
+export const addresses = pgTable(
+  "addresses",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** The only part an assistant or a tool may see. */
+    label: text("label").notNull(),
+    address: text("address").notNull(),
+    city: text("city").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    /** Who receives it, when that is somebody else. */
+    recipient: text("recipient").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [index("addresses_user_idx").on(t.userId)],
+);
+
 /** The next three tables belong to Better Auth. */
 export const sessions = pgTable(
   "sessions",
@@ -188,6 +208,9 @@ export const carts = pgTable(
     version: integer("version").notNull().default(1),
     /** Allergens mentioned in the chat, on top of the profile. */
     excludeAllergens: text("exclude_allergens").array().notNull().default(sql`'{}'::text[]`),
+    /** Empty means the main address from the profile. */
+    addressId: text("address_id").references(() => addresses.id, { onDelete: "set null" }),
+    noteToChef: text("note_to_chef").notNull().default(""),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("chat_carts_user_idx").on(t.userId), index("chat_carts_conversation_idx").on(t.chatId)],
@@ -230,6 +253,8 @@ export type Snapshot = {
   /** Full address, kept only to notice a change between preview and order. */
   address: string;
   addressLabel: string;
+  /** Missing on bills from before notes existed. */
+  noteToChef?: string;
   etaMinutes: number;
   items: { dishId: string; name: string; unitPrice: number; quantity: number }[];
 };
@@ -263,6 +288,9 @@ export const orders = pgTable(
     restaurantId: text("restaurant_id").notNull().references(() => restaurants.id),
     restaurantName: text("restaurant_name").notNull(),
     address: text("address").notNull(),
+    noteToChef: text("note_to_chef").notNull().default(""),
+    /** Name and phone of the person who receives it, for the rider. No tool returns it. */
+    contact: text("contact").notNull().default(""),
     total: integer("total").notNull(),
     etaMinutes: integer("eta_minutes").notNull(),
     status: text("status", { enum: ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] }).notNull(),

@@ -68,6 +68,17 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .sample { list-style: none; margin: 0; padding: 1rem; display: grid; gap: .625rem; }
 .welcome .door { display: grid; place-items: center; padding: clamp(1.5rem, 4vw, 3rem); }
 
+/* The first questions, and the address book over the chat */
+.hello { height: 100dvh; max-width: 48rem; margin: 0 auto; }
+.hello .bar .btn.link { margin-left: auto; }
+.hello .form { margin: .75rem 0 .25rem; }
+.sheet { width: min(32rem, 94vw); padding: 1.25rem; }
+.sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+.sheet .form { width: 100%; }
+.sheet .lines li { grid-template-columns: minmax(0, 1fr); }
+.delivery { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem; padding: .75rem 0; margin-top: .25rem; border-block: 1px solid var(--line); }
+.delivery form { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: .5rem; }
+
 /* Forms and settings */
 .form { display: grid; gap: 1rem; width: min(100%, 26rem); }
 .form h2 { font-size: 1.5rem; }
@@ -143,8 +154,9 @@ code.token { display: block; overflow-wrap: anywhere; background: var(--soft); b
 @keyframes hop { 0%, 60%, 100% { transform: none; opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
 @keyframes pulse { from { opacity: .4; } to { opacity: 1; } }
 
-.replies { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .25rem; width: min(26rem, 88%); margin-left: 8px; }
+.replies { display: grid; grid-template-columns: repeat(2, 1fr); gap: .25rem; width: min(26rem, 88%); margin-left: 8px; }
 .replies button { border: 0; border-radius: 8px; background: var(--theirs); box-shadow: var(--shade); color: var(--link); font-weight: 600; min-height: 44px; padding: .375rem .75rem; cursor: pointer; }
+.replies button:only-child { grid-column: 1 / -1; }
 .replies button:hover { background: var(--hover); }
 
 .options { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; border-top: 1px solid var(--line); }

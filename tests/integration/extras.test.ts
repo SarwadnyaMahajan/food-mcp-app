@@ -221,7 +221,7 @@ describe("replies in the person's own language", () => {
   it("keeps every safety message, and its own examples work", async () => {
     const me = await newUser(db, { diet: "veg", allergens: ["peanut"] });
     const say = talk(me);
-    expect((await say("mujhe doodh se allergy hai")).text).toContain("Ab se is chat mein dairy wali koi dish nahi dikhegi.");
+    expect((await say("mujhe doodh se allergy hai")).text).toContain("Ab se dairy wali koi dish nahi dikhegi. Yeh allergy aapki profile mein save ho gayi");
     expect((await say("saans nahi aa rahi, chikki khayi thi")).text).toContain("abhi 112 par call kijiye");
     for (const example of ["kuch teekha 300 ke andar, 30 minute mein", "teekha 300 ke andar"]) {
       const r = await talk(await newUser(db))(example);

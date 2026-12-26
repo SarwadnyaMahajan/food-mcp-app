@@ -2,7 +2,8 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { Db, Tx } from "@/db/client";
 import { cartItems, carts, confirmations, groups, orderEvents, orderItems, orders, type Snapshot } from "@/db/schema";
-import { assertOrderable, cartLines, cartTotal, freshCaller, lockCart, type CartLine } from "./cart";
+import { addressByLabel, MAIN, MOST_NOTE } from "./addresses";
+import { assertOrderable, cartLines, cartTotal, freshCaller, lockCart, type CartLine, type Located, type LockedCart } from "./cart";
 import { CONFIRMATION_TTL_MINUTES, RECONFIRM_ABOVE, SIMULATOR_SECONDS, type OrderStatus } from "./constants";
 import { DomainError } from "./errors";
 import { etaMinutes } from "./eta";
@@ -20,10 +21,10 @@ async function issueConfirmation(tx: Tx, row: { userId: string; cartId: string; 
 }
 
 /** Checks the whole cart again and describes exactly what would be ordered. */
-function snapshotCart(caller: Caller & { address: string; addressLabel: string }, lines: CartLine[], extraAllergens: string[]): { snapshot: Snapshot; total: number } {
+function snapshotCart(caller: Located, lines: CartLine[], { excludeAllergens, noteToChef }: LockedCart): { snapshot: Snapshot; total: number } {
   const first = lines[0];
   if (!first) throw new DomainError("CART_EMPTY", "The cart is empty.", "Add a dish with add_to_cart first.");
-  for (const line of lines) assertOrderable(caller, line, extraAllergens);
+  for (const line of lines) assertOrderable(caller, line, excludeAllergens);
   if (lines.some((l) => l.restaurantId !== first.restaurantId)) throw new Error("cart spans two restaurants");
   return {
     total: cartTotal(lines),
@@ -32,6 +33,7 @@ function snapshotCart(caller: Caller & { address: string; addressLabel: string }
       restaurantName: first.restaurantName,
       address: caller.address,
       addressLabel: caller.addressLabel,
+      noteToChef,
       etaMinutes: etaMinutes(lines.map((l) => l.prepMinutes), first, caller.profile),
       items: lines.map((l) => ({ dishId: l.dishId, name: l.name, unitPrice: l.price, quantity: l.quantity })),
     },
@@ -41,15 +43,30 @@ function snapshotCart(caller: Caller & { address: string; addressLabel: string }
 /** Field by field, because Postgres does not keep the key order of stored JSON. */
 const sameOrder = (a: Snapshot, b: Snapshot) => {
   const key = (s: Snapshot) =>
-    JSON.stringify([s.restaurantId, s.address, s.items.map((i) => [i.dishId, i.unitPrice, i.quantity]).sort((x, y) => (String(x[0]) < String(y[0]) ? -1 : 1))]);
+    JSON.stringify([s.restaurantId, s.address, s.noteToChef ?? "", s.items.map((i) => [i.dishId, i.unitPrice, i.quantity]).sort((x, y) => (String(x[0]) < String(y[0]) ? -1 : 1))]);
   return key(a) === key(b);
 };
 
-export async function previewOrder(db: Db, caller: Caller, input: { maxTotal?: number } = {}, now = new Date()) {
+/** Where one cart goes and what the kitchen should know. Any change cancels an earlier preview. */
+async function setDelivery(db: Db, caller: Caller, input: { deliverTo?: string; noteToChef?: string }) {
+  const note = input.noteToChef?.replace(/\s+/g, " ").trim();
+  if (note && note.length > MOST_NOTE) throw new DomainError("INVALID_INPUT", `A note can have ${MOST_NOTE} characters.`);
+  await db.transaction(async (tx) => {
+    const cart = await lockCart(tx, caller);
+    const to = input.deliverTo === undefined ? undefined : await addressByLabel(tx, caller.userId, input.deliverTo);
+    const addressId = to ? (to.id === MAIN ? null : to.id) : cart.addressId;
+    const noteToChef = note ?? cart.noteToChef;
+    if (addressId !== cart.addressId || noteToChef !== cart.noteToChef) await tx.update(carts).set({ addressId, noteToChef, version: cart.version + 1 }).where(eq(carts.id, cart.id));
+  });
+}
+
+export async function previewOrder(db: Db, caller: Caller, input: { maxTotal?: number; deliverTo?: string; noteToChef?: string } = {}, now = new Date()) {
+  // Saved on its own first, so it holds even if the cart is still empty.
+  if (input.deliverTo !== undefined || input.noteToChef !== undefined) await setDelivery(db, caller, input);
   return db.transaction(async (tx) => {
     const cart = await lockCart(tx, caller);
-    const me = await freshCaller(tx, caller.userId);
-    const { snapshot, total } = snapshotCart(me, await cartLines(tx, cart.id), cart.excludeAllergens);
+    const me = await freshCaller(tx, caller.userId, cart.id);
+    const { snapshot, total } = snapshotCart(me, await cartLines(tx, cart.id), cart);
 
     if (input.maxTotal !== undefined && total > input.maxTotal) {
       throw new DomainError("OVER_MAX_TOTAL", `The total is ₹${total}, above the limit of ₹${input.maxTotal}.`, "Remove or swap something, or ask the user to raise the limit.", { total });
@@ -62,6 +79,7 @@ export async function previewOrder(db: Db, caller: Caller, input: { maxTotal?: n
       items: snapshot.items.map((i) => ({ dish_id: i.dishId, name: i.name, quantity: i.quantity, unit_price: i.unitPrice, line_total: i.unitPrice * i.quantity })),
       total,
       address: snapshot.addressLabel,
+      note_to_chef: cart.noteToChef,
       eta_minutes: snapshot.etaMinutes,
       safety_check: { diet: me.profile.diet, allergens_avoided: [...new Set([...me.profile.allergens, ...cart.excludeAllergens])].sort(), passed: true as const },
       warnings: total > me.profile.budget ? [`The total ₹${total} is above the usual budget of ₹${me.profile.budget}.`] : [],
@@ -92,8 +110,8 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
     const changed = () => new DomainError("CART_CHANGED", "The order changed after the preview.", "Call preview_order and show the user the new version.");
     if (confirmation.cartVersion !== cart.version) throw changed();
 
-    const me = await freshCaller(tx, caller.userId);
-    const { snapshot, total } = snapshotCart(me, await cartLines(tx, cart.id), cart.excludeAllergens);
+    const me = await freshCaller(tx, caller.userId, cart.id);
+    const { snapshot, total } = snapshotCart(me, await cartLines(tx, cart.id), cart);
     if (total !== confirmation.total || !sameOrder(snapshot, confirmation.snapshot)) throw changed();
 
     if (total > RECONFIRM_ABOVE && confirmation.stage < 2) {
@@ -104,13 +122,13 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
     await tx.update(confirmations).set({ consumedAt: now }).where(eq(confirmations.idHash, idHash));
     await tx.insert(orders).values({
       id: orderId, userId: caller.userId, confirmationHash: idHash, restaurantId: snapshot.restaurantId, restaurantName: snapshot.restaurantName,
-      address: snapshot.addressLabel, total, etaMinutes: snapshot.etaMinutes, status: "PLACED", placedAt: now,
+      address: snapshot.addressLabel, noteToChef: cart.noteToChef, contact: me.contact, total, etaMinutes: snapshot.etaMinutes, status: "PLACED", placedAt: now,
       diet: me.profile.diet, avoided: [...new Set([...me.profile.allergens, ...cart.excludeAllergens])].sort(),
     });
     await tx.insert(orderItems).values(snapshot.items.map((i) => ({ orderId, dishId: i.dishId, name: i.name, unitPrice: i.unitPrice, quantity: i.quantity })));
     await tx.insert(orderEvents).values({ orderId, status: "PLACED", at: now });
     await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
-    await tx.update(carts).set({ version: cart.version + 1, excludeAllergens: [], updatedAt: now }).where(eq(carts.id, cart.id));
+    await tx.update(carts).set({ version: cart.version + 1, excludeAllergens: [], noteToChef: "", updatedAt: now }).where(eq(carts.id, cart.id));
     // Friends can no longer add to what was just ordered.
     await tx.update(groups).set({ closedAt: now }).where(and(eq(groups.cartId, cart.id), isNull(groups.closedAt)));
     return { orderId };
@@ -169,6 +187,7 @@ async function describeOrder(tx: Tx, order: typeof orders.$inferSelect) {
     items: items.map((i) => ({ dish_id: i.dishId, name: i.name, quantity: i.quantity, unit_price: i.unitPrice, line_total: i.unitPrice * i.quantity })),
     total: order.total,
     address: order.address,
+    note_to_chef: order.noteToChef,
     eta_minutes: order.etaMinutes,
     placed_at: order.placedAt.toISOString(),
     history: events.map((e) => ({ status: e.status as OrderStatus, at: e.at.toISOString() })),

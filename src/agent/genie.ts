@@ -9,6 +9,7 @@ import { runModel, type ModelIo, type ModelUse, type Provider } from "./llm";
 import type { Breaker } from "@/server/breaker";
 import type { Enter } from "@/server/queue";
 import { asData, emergency, leakFinder, maySay, offTopic } from "./guard";
+import { MOST_NOTE, type SavedAddress } from "@/core/addresses";
 import { CITY_CENTRES, MAX_QUANTITY } from "@/core/constants";
 import { namedPlaces, type Place } from "@/core/places";
 import { isKnownAllergen } from "@/core/policy";
@@ -27,6 +28,8 @@ export type ChatEvent =
   | { type: "options"; dishes: ShownDish[] }
   /** Things to choose from that are not dishes. A tap sends `say` as a message. */
   | { type: "choices"; choices: { label: string; detail: string; say: string }[] }
+  /** Every allergy in the profile, after one was added. */
+  | { type: "allergies"; allergens: string[] }
   | { type: "cart"; cart: Cart }
   | { type: "preview"; preview: Preview; second: boolean }
   | { type: "order"; order: Order }
@@ -41,10 +44,14 @@ export type GenieDeps = {
   check: (subject: string) => Promise<{ unknown: string[]; unchecked: string[] }>;
   /** Every restaurant in this person's city, open or not. */
   places: () => Promise<Place[]>;
+  /** This person's saved addresses. Only their names and cities are ever shown in a reply. */
+  addresses: () => Promise<SavedAddress[]>;
   /** This person's own past orders and saved tastes. The user id is fixed by the session. */
   memory: {
     usual: (q: { restaurant?: string; last?: boolean }) => Promise<Usual | null>;
     history: (q: HistoryQuestion) => Promise<string>;
+    /** Adds allergies to the profile and returns all of them. */
+    allergies: (found: string[]) => Promise<string[]>;
     remember: (words: string, liking: "like" | "dislike") => Promise<string[]>;
     forget: (words?: string) => Promise<string[]>;
   };
@@ -123,6 +130,8 @@ const modelTools = (): ToolSet => {
 };
 
 const list = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+/** Somebody else's allergy counts for this chat, but does not belong in this person's profile. */
+const SOMEONE_ELSE = /\b(?:friends?|wife|husband|partner|mom|mum|mother|dad|father|son|daughter|kid|child|baby|brother|sister|guest|guests|boss|colleague|he|she|they|his|her|their|him|dost|bhai ko|behen|beta|beti|patni|pati|maa|papa|uski|usko|use|unko)\b/;
 const nice = (allergen: string) => allergen.replaceAll("_", " ");
 
 /**
@@ -142,6 +151,8 @@ export function checkModelText(text: string, knownAmounts: ReadonlySet<number>):
     .join(" ");
 }
 
+const KEPT = "I saved the allergy in your profile, so you never have to tell me again. ";
+
 const baseName = (d: { name: string }) => d.name.replace(/ \((Combo|Large|Regular|Special)\)$/, "");
 
 /** Answers one message. `original` must already be masked. Changes `state` in place. */
@@ -149,6 +160,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
   const { emit } = deps;
   /** Code reads this. The model gets the original script. */
   const text = romanise(original);
+  const spokeBefore = state.lang;
   state.lang = languageOf(original, state.lang);
   /** Everything below is written in English once. People who write Hindi or Hinglish read it in Hinglish. */
   const say = (t: string) => emit({ type: "text", text: state.lang === "hi" ? hinglish(t) : t });
@@ -177,10 +189,27 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     return showCart(r.data);
   }
 
-  async function preview(intro = ""): Promise<void> {
-    const r = await call("preview_order", state.limits.maxTotal ? { max_total: state.limits.maxTotal } : {});
+  function chooseAddress(saved: SavedAddress[], intro: string) {
+    emit({ type: "choices", choices: [
+      ...saved.map((a) => ({ label: a.label, detail: a.recipient ? `${a.city}, for ${a.recipient}` : a.city, say: `Deliver to ${a.label}` })),
+      { label: "Add a new address", detail: "For you or for someone else", say: "Add a new address" },
+    ] });
+    say(intro);
+  }
+
+  async function preview(intro = "", delivery: { deliver_to?: string; note_to_chef?: string } = {}): Promise<void> {
+    if (!state.addressAsked && !Object.keys(delivery).length && !(cartNow ?? (await getCart())).empty) {
+      const saved = await deps.addresses();
+      if (saved.length > 1) {
+        // Asked once per order. Whatever they say next, the bill shows where the food goes.
+        state.addressAsked = true;
+        return chooseAddress(saved, `${intro}Where should it go?`);
+      }
+    }
+    const r = await call("preview_order", { ...(state.limits.maxTotal && { max_total: state.limits.maxTotal }), ...delivery });
+    if (Object.keys(delivery).length) await getCart(); // the cart panel shows both
     if (!r.ok) {
-      if (r.error.code === "CART_EMPTY") return say("Your cart is empty. What would you like to eat?");
+      if (r.error.code === "CART_EMPTY") return say(`${intro || "Your cart is empty. "}What would you like to eat?`);
       if (r.error.code === "OVER_MAX_TOTAL") {
         state.pending = { kind: "over_limit" };
         const items = cartNow && list(cartNow.items.map((i) => `${i.quantity} × ${i.name}`));
@@ -192,7 +221,9 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     state.pending = { kind: "confirm", confirmationId: confirmation_id, total: shown.total, second: false };
     emit({ type: "preview", preview: shown, second: false });
     const items = list(shown.items.map((i) => `${i.quantity} × ${i.name}`));
-    say(`${intro}${items} for ₹${shown.total}, in about ${shown.eta_minutes} minutes.${shown.warnings.map((w) => ` ${w}`).join("")} Shall I place it?`);
+    const hint = state.noteOffered ? "" : ` It goes to ${shown.address}. You can also add a note for the chef.`;
+    state.noteOffered = true;
+    say(`${intro}${items} for ₹${shown.total}, in about ${shown.eta_minutes} minutes.${shown.warnings.map((w) => ` ${w}`).join("")}${hint} Shall I place it?`);
   }
 
   async function add(dish: ShownDish, quantity: number, how: { mode?: "add" | "set"; replaces?: string; replaceCart?: boolean; also?: Wanted[]; intro?: string } = {}): Promise<ToolError | null> {
@@ -233,6 +264,39 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     if (!blocked.length) return false;
     say(`Your cart has ${list(blocked.map((b) => b.name))}, which I can no longer order for you: ${blocked[0]!.blocked_reasons[0]!.message} Say "remove the ${blocked[0]!.name}" and I will find something else.`);
     return true;
+  }
+
+  // ---- where it goes, and what the kitchen should know ----
+
+  async function setAddress(to?: string): Promise<void> {
+    const saved = await deps.addresses();
+    const name = (s: string) => romanise(s).toLowerCase().replace(/ address$/, "").trim();
+    const found = to === undefined ? undefined : saved.find((a) => name(a.label) === name(to));
+    if (!found) return chooseAddress(saved, to === undefined ? "Where should it go?" : `I have no saved address called "${to}". Pick one of these, or add it.`);
+    state.addressAsked = true;
+    const cart = await getCart();
+    if (!cart.empty && !cart.deliver_to.includes(found.city)) {
+      state.pending = { kind: "move", label: found.label, city: found.city };
+      return say(`${cart.restaurant!.name} does not deliver to ${found.city}. Shall I empty the cart and look for food there?`);
+    }
+    await preview(`Okay, this goes to ${found.label}, ${found.city}. `, { deliver_to: found.label });
+  }
+
+  async function setNote(words: string): Promise<void> {
+    const note = words.replace(/\s+/g, " ").trim();
+    if (!note) return preview("Okay, no note for the chef. ", { note_to_chef: "" });
+    if (note.length > MOST_NOTE) {
+      state.pending = { kind: "note" };
+      return say(`That is too long for a note. Please use at most ${MOST_NOTE} characters.`);
+    }
+    // Nobody can promise that a kitchen reads a note, so an allergy in it also becomes a rule.
+    const avoid = (extractLimits(romanise(note)).limits.excludeAllergens ?? []).filter(isKnownAllergen);
+    if (avoid.length) {
+      state.limits = mergeLimits(state.limits, { excludeAllergens: avoid });
+      if (await tightenCart()) return;
+    }
+    state.noteOffered = true;
+    await preview(`I will tell the chef: "${note}". ${avoid.length ? `A note alone is not safe enough, so I also leave out every dish with ${list(avoid.map(nice))}. ` : ""}`, { note_to_chef: note });
   }
 
   // ---- finding food ----
@@ -578,6 +642,11 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     const pending = state.pending;
     state.pending = undefined;
     if (pending?.kind === "repeat") return repeat(pending.past, pending.last, true);
+    if (pending?.kind === "move") {
+      for (const i of (await getCart()).items) await call("add_to_cart", { dish_id: i.dish_id, mode: "set", quantity: 0 });
+      await getCart();
+      return preview(`Okay, your cart is empty and I am looking for food in ${pending.city} now. `, { deliver_to: pending.label });
+    }
     if (pending?.kind === "replace_cart") return addOrExplain(pending.dish, pending.quantity, { replaceCart: true, also: pending.also });
     if (pending?.kind === "pick") {
       const suggested = state.shown.find((d) => d.id === pending.suggested);
@@ -600,6 +669,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       state.limits = { ...(vegOnly && { vegOnly }), ...(jain && { jain }), ...(excludeAllergens && { excludeAllergens }) };
       state.shown = [];
       state.focus = undefined;
+      state.addressAsked = state.noteOffered = undefined;
       emit({ type: "order", order: r.data });
       await getCart();
       return say(`Done! Your order from ${r.data.restaurant.name} is placed. Order ${r.data.order_id}, ₹${r.data.total}, arriving in about ${r.data.eta_minutes} minutes.`);
@@ -619,7 +689,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     switch (command.kind) {
       case "no":
         if (pending?.kind === "confirm") return say("No problem, I have not ordered anything. Your cart is saved. What would you like to change?");
-        if (pending?.kind === "replace_cart" || pending?.kind === "repeat") return say("Okay, your cart stays as it is. What would you like next?");
+        if (pending?.kind === "replace_cart" || pending?.kind === "repeat" || pending?.kind === "move") return say("Okay, your cart stays as it is. What would you like next?");
         return say(pending ? "Okay. What would you like instead?" : "Okay, no problem. Tell me when you feel like eating something.");
       case "thanks":
       case "bye": {
@@ -667,6 +737,13 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
         emit({ type: "order", order: r.data });
         return say(`Your order from ${r.data.restaurant.name} is cancelled.`);
       }
+      case "address":
+        if (!command.add) return setAddress(command.to);
+        return chooseAddress(await deps.addresses(), "Tap \"Add a new address\" and fill it in. It can also be for someone else, with their phone number.");
+      case "note":
+        if (command.text !== undefined) return setNote(command.text);
+        state.pending = { kind: "note" };
+        return say("What should I tell the chef?");
       case "usual":
         return repeatPast(command);
       case "history":
@@ -887,7 +964,13 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
 
   const mode = deps.mode ?? "auto";
   let command = parseCommand(text);
-  if (!command && ["confirm", "repeat", "replace_cart"].includes(state.pending?.kind ?? "")) {
+  if (state.pending?.kind === "note" && !["no", "note", "address", "cancel_order", "unclear"].includes(command?.kind ?? "")) {
+    // "Less spicy" is a note here, not a wish for another dish.
+    command = { kind: "note", text: original };
+  }
+  // A note in English, or the name of an address, says nothing about the language they chat in.
+  if (command?.kind === "note" || command?.kind === "address") state.lang = spokeBefore ?? state.lang;
+  if (!command && ["confirm", "repeat", "replace_cart", "move"].includes(state.pending?.kind ?? "")) {
     if (agrees(text)) command = { kind: "yes" };
     else if (state.pending?.kind === "confirm" && almostAgrees(text.replace(/\bwith\b/i, " "))) {
       const { items } = await getCart();
@@ -916,6 +999,9 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
   }
   const newAllergens = (extracted.limits.excludeAllergens ?? []).some((a) => !state.limits.excludeAllergens?.includes(a));
   state.limits = mergeLimits(state.limits, extracted.limits);
+  // An allergy is asked for and told once. A plain "no dairy today" stays in this chat.
+  const lasting = newAllergens && /\ballerg/.test(tidy(text)) && !SOMEONE_ELSE.test(tidy(text)) ? extracted.limits.excludeAllergens!.filter(isKnownAllergen) : [];
+  if (lasting.length) emit({ type: "allergies", allergens: await deps.memory.allergies(lasting) });
   if (newAllergens && (await tightenCart())) return emit({ type: "done", answeredBy: "code" });
 
   const request = parseFoodRequest(extracted.rest);
@@ -926,10 +1012,11 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     const cart = cartNow ?? (await getCart());
     if (unsure.length) say(`I have no data on ${list(unsure.map(nice))}, so I will not order any dish for you in this chat rather than guess.`);
     else await (cart.empty
-      ? say(`From now on I leave out every dish with ${list(avoid.map(nice))} in this chat. Add it to your profile to keep it for good. What would you like to eat?`)
-      : preview(`By our data, nothing in your cart has ${list(avoid.map(nice))}, and I will leave it out from now on. `));
+      ? say(lasting.length ? `From now on I leave out every dish with ${list(avoid.map(nice))}. ${KEPT}What would you like to eat?` : `From now on I leave out every dish with ${list(avoid.map(nice))} in this chat. Add it to your profile to keep it for good. What would you like to eat?`)
+      : preview(`By our data, nothing in your cart has ${list(avoid.map(nice))}, and I will leave it out from now on. ${lasting.length ? KEPT : ""}`));
     return emit({ type: "done", answeredBy: "code" });
   }
+  if (lasting.length) say(KEPT.trim());
   const food = foodBesideMenu(request.subject);
   // "Not from Sweet Corner" and "how much did I spend at Sweet Corner" name a restaurant without wanting its menu.
   const aboutIt = named.found.length > 0 && !/\b(?:not|except|avoid|don't|never|other than|how|when|why|did)\b/.test(tidy(text));

@@ -5,6 +5,7 @@ import { listTastes } from "@/core/tastes";
 import { getDb } from "@/db/client";
 import { getAuth, siteUrl } from "@/server/auth";
 import { loadProfile } from "@/server/session";
+import { AddressBook } from "@/ui/AddressBook";
 import { DataBox } from "@/ui/DataBox";
 import { DeviceBox } from "@/ui/DeviceBox";
 import { ProfileForm } from "@/ui/ProfileForm";
@@ -26,6 +27,7 @@ export default async function ProfilePage() {
           <p>Every suggestion and order is checked against this, in our own chat and in any assistant you connect.</p>
           <ProfileForm saved={p ? { diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, address: p.address, address_label: p.addressLabel } : null} />
         </div>
+        {p && <section className="form" aria-label="Your addresses"><h2>Your addresses</h2><AddressBook /></section>}
         {p && <TokenBox endpoint={`${siteUrl()}/mcp`} />}
         {p && <DeviceBox />}
         {p && <DataBox saved={await listTastes(await getDb(), session.user.id)} />}

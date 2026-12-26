@@ -62,9 +62,9 @@ const TOOLS: { [T in ToolName]: Spec<T> } = {
   },
   preview_order: {
     title: "Preview the order",
-    description: "Checks the cart again and returns the final items, total, address and a confirmation_id that lasts 10 minutes. Does not order anything. Show it to the user and ask for a yes.",
+    description: "Checks the cart again and returns the final items, total, address and a confirmation_id that lasts 10 minutes. Can also set the address and a note for the kitchen. Does not order anything. Show it to the user and ask for a yes.",
     readOnly: false,
-    run: (db, caller, i) => previewOrder(db, caller, { maxTotal: i.max_total }),
+    run: (db, caller, i) => previewOrder(db, caller, { maxTotal: i.max_total, deliverTo: i.deliver_to, noteToChef: i.note_to_chef }),
   },
   place_order: {
     title: "Place the order",

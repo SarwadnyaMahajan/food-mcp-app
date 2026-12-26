@@ -54,7 +54,7 @@ async function findGroup(db: Db, code: string, now: Date) {
 
 /** The host, acting in the chat the group was started from. */
 const hostOf = async (db: Db, g: { hostId: string; cartId: string | null }): Promise<Caller> =>
-  ({ ...(await freshCaller(db, g.hostId)), chatId: g.cartId && g.cartId !== g.hostId ? g.cartId : undefined });
+  ({ ...(await freshCaller(db, g.hostId, g.cartId ?? g.hostId)), chatId: g.cartId && g.cartId !== g.hostId ? g.cartId : undefined });
 
 /** What a friend sees: the shared cart and the dishes that suit both of them. Never the host's address, diet or allergies. */
 export async function viewGroup(db: Db, friend: Caller, code: string, now = new Date()) {

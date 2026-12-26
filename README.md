@@ -6,7 +6,7 @@ Live: https://food-mcp-app.vercel.app
 
 **Try it in a minute**
 
-1. Open the site and choose **Try it without an account**. You get your own guest profile: vegetarian, no peanuts, in Bengaluru.
+1. Open the site and choose **Try it without an account**. Genie asks three short questions, or choose **Skip, use a sample**: vegetarian, no peanuts, in Bengaluru.
 2. Type "something spicy under 300", then "make it two", then "yes".
 3. Tap the microphone and say it in Hindi, English or a mix.
 4. Open the cart, press **Order with friends** and open the link in a private window to add a dish as a friend.
@@ -21,6 +21,8 @@ For a test login, sign up with any made-up email. We do not verify addresses, an
 | Requirement | Status |
 |---|---|
 | M1 Sign-up, login, profile | Done. No email check or password reset |
+| First questions | Done. Genie asks diet, allergies and address once. An allergy mentioned later is saved too, and all of them are always shown in the chat |
+| Addresses and notes | Done. Several addresses, also for someone else with their name and phone. Genie asks which one, and takes a note for the chef |
 | M2 Search, menus, carts, order lifecycle | Done |
 | M3 MCP server with 8 tools | Done. MCP Inspector 2.13 completes an order on the live site |
 | M4 Genie chat, multi-turn, asks when unclear | Done |
@@ -326,6 +328,7 @@ The code is one file, `src/server/trace.ts`.
 ## Privacy
 
 - The saved diet, allergies, name, email and address are never sent to an AI model.
+- Assistants and tools see only the name of a saved address, such as "Office, Pune". The full address, and the name and phone of whoever receives the food, stay with us.
 - Phone numbers, emails, UPI ids, card numbers, Aadhaar, PAN and most addresses typed in chat are hidden before the text reaches a model, the logs or the database.
 - A voice recording goes to ElevenLabs before any hiding can happen. We do not store the recording.
 - Friends in a group order see the host's first name and cart, never their diet, allergies or address. A dish that is unsafe for the host is simply missing from the list, which a careful friend could notice.

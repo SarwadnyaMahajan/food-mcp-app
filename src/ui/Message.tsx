@@ -51,6 +51,7 @@ function Bill({ preview }: { preview: Preview }) {
         <tr className="total"><td>Total</td><td>{rupees(preview.total)}</td></tr>
       </tbody></table>
       <p className="muted">To {preview.address}, in about {preview.eta_minutes} minutes</p>
+      {preview.note_to_chef && <p className="muted">Note for the chef: {preview.note_to_chef}</p>}
     </section>
   );
 }
@@ -98,6 +99,7 @@ export function Message({ turn: t, live, busy, onSend }: { turn: Turn; live: boo
           <m.div className="replies" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
             <button onClick={() => onSend("yes")}>{t.preview ? "Yes, place it" : "Yes"}</button>
             <button onClick={() => onSend("no")}>{t.preview ? "Not yet" : "No"}</button>
+            {t.preview && !t.preview.second && <><button onClick={() => onSend("Add a note for the chef")}>{t.preview.preview.note_to_chef ? "Change the note" : "Note for the chef"}</button><button onClick={() => onSend("Change the address")}>Change address</button></>}
           </m.div>
         )}
       </AnimatePresence>

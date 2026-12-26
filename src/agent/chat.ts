@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { and, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { atChosenAddress, listAddresses } from "@/core/addresses";
+import { saveAllergies } from "@/core/allergies";
 import { DomainError } from "@/core/errors";
 import { answerHistory, usualOrder } from "@/core/history";
 import { placesIn } from "@/core/places";
@@ -95,7 +97,8 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
       return id;
     }
 
-    tools = await connectTools({ ...caller, chatId: id });
+    const here = await atChosenAddress(db, { ...caller, chatId: id });
+    tools = await connectTools(here);
     await answer(
       {
         ...deps,
@@ -110,11 +113,13 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
           const q = await parseQuery(db, subject);
           return { unknown: q.words, unchecked: q.unchecked };
         },
-        places: () => placesIn(db, caller.profile.city),
+        places: () => placesIn(db, here.profile.city),
+        addresses: () => listAddresses(db, caller.userId),
         memory: {
           usual: (q) => usualOrder(db, caller.userId, q),
           history: (q) => answerHistory(db, caller.userId, q),
           remember: (words, liking) => rememberTaste(db, caller.userId, words, liking),
+          allergies: (found) => saveAllergies(db, caller.userId, found),
           forget: (words) => forgetTaste(db, caller.userId, words),
         },
         emit: (event) => {

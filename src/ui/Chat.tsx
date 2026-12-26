@@ -1,11 +1,14 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import type { Cart, ChatEvent, Order } from "@/agent/genie";
+import { AddressDialog } from "./AddressBook";
 import { api } from "./api";
 import { CartPanel, statusLabel } from "./CartPanel";
+import { allergenLabel, dietLabel } from "./choices";
 import { ChatList, type ChatSummary } from "./ChatList";
 import type { Group } from "./GroupBox";
 import { Avatar, BackIcon, BagIcon, BinIcon, MicIcon, SendIcon } from "./icons";
@@ -22,7 +25,12 @@ const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Kuch meetha dik
 const party = () => import("./celebrate").catch(() => null);
 const finished = (o: Order) => o.status === "DELIVERED" || o.status === "CANCELLED";
 
-export function Chat({ name }: { name: string }) {
+export type ChatProps = { name: string; diet: string; allergens: string[] };
+
+export function Chat({ name, diet, allergens }: ChatProps) {
+  const [avoid, setAvoid] = useState(allergens);
+  /** The address book is open, to look or to add one. */
+  const [book, setBook] = useState<"look" | "add" | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -146,6 +154,7 @@ export function Chat({ name }: { name: string }) {
         update((t) => ({ ...t, preview: e }));
         void party(); // so it is ready when the order is placed
       }
+      else if (e.type === "allergies") setAvoid(e.allergens);
       else if (e.type === "cart") setCart(e.cart);
       else if (e.type === "order") {
         status.current = e.order.status;
@@ -184,6 +193,9 @@ export function Chat({ name }: { name: string }) {
       input.current?.focus();
     }
   }, [refreshList, load]);
+
+  /** Adding an address needs a form, so that one tap opens it instead of sending a message. */
+  const tap = useCallback((text: string) => { if (text === "Add a new address") setBook("add"); else void send(text); }, [send]);
 
   const mic = useMic(useCallback((text) => void send(text, true), [send]), setNotice);
   const recording = mic.state === "recording";
@@ -264,7 +276,7 @@ export function Chat({ name }: { name: string }) {
           )}
         </AnimatePresence>
         <div className="log">
-          <p className="rule">Genie only suggests dishes that suit your profile, and never orders until you say yes.</p>
+          <p className="rule"><b>{dietLabel(diet)}</b>{avoid.length ? <>, never with <b>{avoid.map(allergenLabel).join(", ")}</b></> : ", no allergies saved"}. <Link href="/profile">Change</Link><br />Genie never orders until you say yes.</p>
           {empty && !busy ? (
             <m.div className="starters" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
               <div className="bubble"><h1>What are you craving, {name}?</h1><p>Type it, say it, or tap an idea.</p></div>
@@ -285,7 +297,7 @@ export function Chat({ name }: { name: string }) {
               {turns.map((t, i) => (
                 <Fragment key={t.id}>
                   {(i === 0 || dayLabel(turns[i - 1]!.at) !== dayLabel(t.at)) && <li className="day"><span>{dayLabel(t.at)}</span></li>}
-                  <Message turn={t} live={t.id === last} busy={busy} onSend={send} />
+                  <Message turn={t} live={t.id === last} busy={busy} onSend={tap} />
                 </Fragment>
               ))}
               <li ref={bottom} aria-hidden />
@@ -312,7 +324,8 @@ export function Chat({ name }: { name: string }) {
           {recording && <p className="muted mic-note">ElevenLabs turns your voice into text, and we do not keep the recording.</p>}
         </div>
       </main>
-      <CartPanel chat={current} cart={cart} order={order} group={group} busy={busy} onClose={() => setView("chat")} onQuantity={setQuantity} onCheck={() => void send("checkout")} onGroup={setGroup} />
+      <CartPanel chat={current} cart={cart} order={order} group={group} busy={busy} onClose={() => setView("chat")} onQuantity={setQuantity} onCheck={() => void send("checkout")} onGroup={setGroup} onAddress={() => setBook("look")} onNote={(note) => void send(note ? `Note for the chef: ${note}` : "Remove the note")} />
+      {book && <AddressDialog adding={book === "add"} onClose={() => setBook(null)} onUse={(label) => void send(`Deliver to ${label}`)} />}
     </div>
   );
 }

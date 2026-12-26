@@ -32,6 +32,10 @@ export type Pending =
   | { kind: "confirm"; confirmationId: string; total: number; second: boolean }
   | { kind: "replace_cart"; dish: ShownDish; quantity: number; also?: Wanted[] }
   | { kind: "repeat"; past: Usual; last: boolean }
+  /** Genie asked what the kitchen should know, so the next message is the note. */
+  | { kind: "note" }
+  /** The chosen address is in another city, where this cart's restaurant does not deliver. */
+  | { kind: "move"; label: string; city: string }
   /** The cart costs more than the limit, and Genie asked for a new one. A "yes" agrees to nothing here. */
   | { kind: "over_limit" }
   /**
@@ -50,6 +54,9 @@ export type ChatState = {
   pending?: Pending;
   /** The language of the person's last clear message. Empty means English. */
   lang?: Lang;
+  /** Asked once per order where it should go, and told once that a note is possible. */
+  addressAsked?: boolean;
+  noteOffered?: boolean;
   maskCounts: MaskCounts;
 };
 

@@ -28,6 +28,10 @@ export type Command =
   | { kind: "pick"; index: number } | { kind: "quantity"; quantity: number; target?: string } | { kind: "more"; quantity: number }
   | { kind: "usual"; restaurant?: string; last?: boolean } | { kind: "history"; question: HistoryQuestion }
   | { kind: "remember"; liking: "like" | "dislike"; what: string } | { kind: "forget"; what?: string }
+  /** Something for the kitchen. Without text, they only said that they want to add one. */
+  | { kind: "note"; text?: string }
+  /** Where the food goes. `to` is a name they gave, and `add` means a new address. */
+  | { kind: "address"; to?: string; add?: boolean }
   | { kind: "remove"; target?: string } | { kind: "swap"; target?: string; by: "less_spicy" | "spicier" | "cheaper" | "faster" };
 
 const YES = /^(yes|yess+|y|yeah|yep|yup|ok|okay|sure|confirm(ed)?|correct|go ahead|do it|(yes |ok |okay )?(please )?(place|confirm) (it|the order|my order|this order|order)|order it|haan?( ?ji)?|ji haan?|theek hai|thik hai|kar do|order kar do|mangwa do)( please| bhai| do it| go ahead)?$/;
@@ -93,7 +97,44 @@ const CAN_IT = [
 ];
 const HOW_LONG = /^(?:how (?:long|much time|soon|fast)(?: (?:will|would|does|is|it|this|that|they|my|the|order|food|delivery|take|be|arrive|get|here|come|to|reach|deliver)){0,8}|when will (?:it|they|(?:my|the) (?:order|food)) (?:come|arrive|reach|be here|get here)|kitn[ai] (?:time|der)(?: (?:lagega|lagegi|mein|me|aayega|aayegi)){0,2}|(?:what(?:'s| is) the )?(?:eta|delivery time))$/;
 
+const KITCHEN = "(?:chef|kitchen|cook|restaurant)";
+const NOTES = [
+  new RegExp(`^(?:please )?(?:(?:add|leave|write) )?(?:a )?note (?:to|for) (?:the )?${KITCHEN}\\s*[:,-]?\\s+(.+)$`, "i"),
+  new RegExp(`^(?:please )?(?:tell|ask) (?:the |my )?${KITCHEN} (?:to |that )?(?!if |when |how |what |why |about )(.+)$`, "i"),
+  new RegExp(`^(?:please )?${KITCHEN} (?:ko|se) (?:bolo|bol do|bolna|bol dena|batao|bata do|kaho|keh do|likh do) (?:ki )?(.+)$`, "i"),
+  /^(?:add (?:a )?)?note\s*[:-]\s*(.+)$/i,
+];
+const NOTE_WANTED = new RegExp(`^(?:please )?(?:(?:i (?:want|need|have)(?: to)?|can i|let me) )?(?:(?:add|leave|write|give) )?(?:a |an |some )?(?:cooking )?(?:notes?|instructions?)(?: (?:to|for) (?:the )?${KITCHEN})?$|^${KITCHEN} (?:ko|ke liye) (?:ek )?(?:note|message)(?: (?:likho|do|dena hai|bhejo|add karo))?$`);
+const NO_NOTE = new RegExp(`^(?:please )?(?:remove|delete|clear|no) (?:the |my |any )?notes?(?: (?:to|for) (?:the )?${KITCHEN})?$|^note (?:hata do|mat bhejo)$`);
+const NEW_ADDRESS = /^(?:i want to )?(?:add|save|naya|new|ek naya)(?: (?:a|an))?(?: (?:new|another|naya|delivery))* address(?: (?:please|jodo|add karo|add kar do|add karna hai|dalo))?$/;
+const WHICH_ADDRESS = /^(?:please )?(?:(?:can i |i want to )?(?:change|update|choose|switch|pick|show|edit|manage)(?: me)? (?:(?:the|my|delivery|all|saved) )*address(?:es)?|(?:delivery )?address (?:change|badal|badlo|dikhao|badalna|change karna|change kar)(?: (?:do|karo|hai))*|(?:a )?different address|(?:(?:to )?which|kis) address(?: (?:pe|par|is it going to|will it go to))?|where (?:will|is) (?:it|this|my (?:food|order)) (?:go|going|be delivered)(?: to)?|(?:i want to )?(?:send|deliver|gift) (?:it |this |food )?to (?:someone|somebody|a friend)(?: else)?|kisi aur (?:ko|ke liye) (?:bhejna hai|bhejo|bhej do))$/;
+const TO_ADDRESS = [
+  /^(?:please )?(?:deliver|send|ship)(?: (?:it|this|my order|the order|the food|food))? to (?:my |the )?([\p{L}][\p{L} ]{0,30}?)(?: address)?(?: please| instead)?$/iu,
+  /^(?:(?:isko|ise|order|khana) )?([\p{L}][\p{L} ]{0,20}?) (?:pe|par|ke paas|ko) (?:bhejo|bhej do|deliver karo|deliver kar do|bhejna|bhejna hai)$/iu,
+];
+
+/** Read before everything else, because a note such as "less spicy" would otherwise look like a wish to swap the dish. */
+function parseDelivery(raw: string): Command | null {
+  const said = raw.trim().replace(/[!?.]+$/, "");
+  const t = tidy(said);
+  if (NO_NOTE.test(t)) return { kind: "note", text: "" };
+  if (NOTE_WANTED.test(t)) return { kind: "note" };
+  for (const re of NOTES) {
+    const m = said.match(re);
+    if (m) return { kind: "note", text: m[1]!.trim() };
+  }
+  if (NEW_ADDRESS.test(t)) return { kind: "address", add: true };
+  if (WHICH_ADDRESS.test(t)) return { kind: "address" };
+  for (const re of TO_ADDRESS) {
+    const to = said.match(re)?.[1];
+    if (to && !/^(?:me|us|here|mujhe|hum|yahan|chef|kitchen)$/i.test(to)) return { kind: "address", to };
+  }
+  return null;
+}
+
 export function parseCommand(raw: string): Command | null {
+  const delivery = parseDelivery(raw);
+  if (delivery) return delivery;
   const t = readEmoji(tidy(raw));
   if (!/[\p{L}\p{N}]/u.test(t)) return { kind: "unclear" };
   if (YES.test(t) || HINGLISH_YES.test(t)) return { kind: "yes" };

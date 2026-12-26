@@ -1,4 +1,5 @@
 import { asc, eq, inArray } from "drizzle-orm";
+import { listAddresses } from "@/core/addresses";
 import { DomainError } from "@/core/errors";
 import { pastOrders } from "@/core/history";
 import { listTastes } from "@/core/tastes";
@@ -15,11 +16,11 @@ export const GET = (req: Request) =>
     const user = await requireUser(req);
     const db = await getDb();
     const chats = db.select({ id: conversations.id }).from(conversations).where(eq(conversations.userId, user.id));
-    const [profile, tastes, past, said] = await Promise.all([
-      loadProfile(user.id), listTastes(db, user.id), pastOrders(db, user.id),
+    const [profile, addresses, tastes, past, said] = await Promise.all([
+      loadProfile(user.id), listAddresses(db, user.id), listTastes(db, user.id), pastOrders(db, user.id),
       db.select({ chat: messages.conversationId, role: messages.role, text: messages.text, at: messages.createdAt }).from(messages).where(inArray(messages.conversationId, chats)).orderBy(asc(messages.id)),
     ]);
-    return { account: { name: user.name, email: user.email }, profile: profile ?? null, tastes, orders: past, messages: said };
+    return { account: { name: user.name, email: user.email }, profile: profile ?? null, addresses, tastes, orders: past, messages: said };
   });
 
 /** Deletes the account and everything linked to it. The database removes the linked rows itself. */

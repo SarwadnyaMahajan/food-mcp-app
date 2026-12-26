@@ -1,5 +1,6 @@
 "use client";
 
+import type { FormEvent } from "react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import type { Cart, Order } from "@/agent/genie";
@@ -16,6 +17,7 @@ function Tracker({ order }: { order: Order }) {
     <section aria-live="polite">
       <h2>{order.status === "CANCELLED" ? "Order cancelled" : order.status === "DELIVERED" ? "Delivered" : "On its way"}</h2>
       <p className="muted">{order.restaurant.name}, <span className="num">{rupees(order.total)}</span></p>
+      <p className="muted">To {order.address}{order.note_to_chef && <><br />Note for the chef: {order.note_to_chef}</>}</p>
       {order.status !== "CANCELLED" && (
         <div className="road" aria-hidden>
           <m.span className="done" initial={false} animate={{ scaleX: at / (STATUSES.length - 1) }} transition={{ duration: 1.1, ease: "easeInOut" }} />
@@ -28,12 +30,31 @@ function Tracker({ order }: { order: Order }) {
   );
 }
 
+/** Where this cart goes and what the kitchen should know. Both travel through the chat, like everything else. */
+function Delivery({ cart, busy, onAddress, onNote }: { cart: Cart; busy: boolean; onAddress: () => void; onNote: (note: string) => void }) {
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const note = String(new FormData(e.currentTarget).get("note")).trim();
+    if (note !== cart.note_to_chef) onNote(note);
+  }
+  return (
+    <div className="delivery">
+      <p><span className="muted">Deliver to</span><br /><b>{cart.deliver_to}</b></p>
+      <button className="btn" disabled={busy} onClick={onAddress}>Change</button>
+      <form onSubmit={submit}>
+        <label className="field"><span>Note for the chef</span><input key={cart.note_to_chef} name="note" maxLength={140} placeholder="Less oil, no onion" defaultValue={cart.note_to_chef} /></label>
+        <button className="btn" disabled={busy}>Save</button>
+      </form>
+    </div>
+  );
+}
+
 type Props = {
   chat: string | null; cart: Cart | null; order: Order | null; group: Group | null; busy: boolean;
-  onClose: () => void; onQuantity: (dishId: string, quantity: number) => void; onCheck: () => void; onGroup: (g: Group | null) => void;
+  onClose: () => void; onQuantity: (dishId: string, quantity: number) => void; onCheck: () => void; onGroup: (g: Group | null) => void; onAddress: () => void; onNote: (note: string) => void;
 };
 
-export function CartPanel({ chat, cart, order, group, busy, onClose, onQuantity, onCheck, onGroup }: Props) {
+export function CartPanel({ chat, cart, order, group, busy, onClose, onQuantity, onCheck, onGroup, onAddress, onNote }: Props) {
   return (
     <aside className="cart" aria-label="Cart">
       <header className="bar"><button className="icon close" aria-label="Back to the chat" onClick={onClose}><BackIcon /></button><h2>Your cart</h2></header>
@@ -59,6 +80,7 @@ export function CartPanel({ chat, cart, order, group, busy, onClose, onQuantity,
                   ))}
                 </AnimatePresence>
               </ul>
+              <Delivery cart={cart} busy={busy} onAddress={onAddress} onNote={onNote} />
               <p className="sum num"><span>Total</span><m.span key={cart.total} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>{rupees(cart.total)}</m.span></p>
               <button className="btn main" disabled={busy || !cart.can_preview} onClick={onCheck}>Check this order</button>
             </>

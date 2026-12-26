@@ -3,8 +3,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 
-const DEMO_PROFILE = { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500, address: "MG Road" };
-
 /** `next` is always a path our own page built, never one from the address bar. */
 export function AuthForm({ next = "/" }: { next?: string }) {
   const [creating, setCreating] = useState(true);
@@ -39,8 +37,6 @@ export function AuthForm({ next = "/" }: { next?: string }) {
       // A new address each time, so a second try works even if only the first reply was lost. Unused guests are cleaned up.
       const join = () => api("/api/auth/sign-up/email", "POST", { name: "Guest", email: `guest-${crypto.randomUUID()}@example.com`, password: crypto.randomUUID() });
       await join().catch(join);
-      // Saving the same profile twice changes nothing.
-      await api("/api/profile", "PUT", DEMO_PROFILE, { retry: true });
       window.location.assign(next);
     } catch (err) {
       setError((err as Error).message);
@@ -65,7 +61,7 @@ export function AuthForm({ next = "/" }: { next?: string }) {
       <button className="btn main" disabled={busy}>{creating ? "Create account" : "Sign in"}</button>
       <div className="or">
         <button type="button" className="btn" disabled={busy} onClick={tryDemo}>Try it without an account</button>
-        <small className="muted">You get a guest profile: vegetarian, no peanuts, in Bengaluru. You can change it.</small>
+        <small className="muted">Genie asks what you eat, your allergies and your address, once.</small>
       </div>
       <button type="button" className="btn link" onClick={() => { setCreating(!creating); setError(""); }}>
         {creating ? "I already have an account" : "I need an account"}

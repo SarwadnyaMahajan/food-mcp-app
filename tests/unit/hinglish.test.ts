@@ -129,6 +129,19 @@ Your most ordered dishes so far: Idli (3), Vada (2).
 Your most used restaurants this week: Dosa Co 25 (3).
 Your last 5 of 8 orders so far. 12 Dec: 1 × Idli, 2 × Vada from Dosa Co 25, ₹296. 3 Nov: 1 × Idli from Royal Darbar 61, ₹120.
 You placed 1 order yesterday. 25 Dec: 1 × Idli from Dosa Co 25, ₹120.
+1 × Idli for ₹120, in about 20 minutes. It goes to Home, Pune. You can also add a note for the chef. Shall I place it?
+I took out Vada. Where should it go?
+Okay, this goes to Office, Pune. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
+Okay, this goes to Office, Pune. What would you like to eat?
+I have no saved address called "gym". Pick one of these, or add it.
+Tap "Add a new address" and fill it in. It can also be for someone else, with their phone number.
+Dosa Co 25 does not deliver to Mumbai. Shall I empty the cart and look for food there?
+Okay, your cart is empty and I am looking for food in Mumbai now. What would you like to eat?
+What should I tell the chef?
+I will tell the chef: "no onions and less oil". A note alone is not safe enough, so I also leave out every dish with peanut and dairy. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
+Okay, no note for the chef. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
+That is too long for a note. Please use at most 140 characters.
+From now on I leave out every dish with peanut and dairy. I saved the allergy in your profile, so you never have to tell me again. What would you like to eat?
 Something went wrong on my side. Nothing new was ordered unless you see an order above. Please try again.
 Something went wrong and nothing was changed. Please try again.
 Twiggy is very busy right now. Nothing was changed.`.trim().split("\n");

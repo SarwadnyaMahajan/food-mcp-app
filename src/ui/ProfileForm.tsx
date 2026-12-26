@@ -2,12 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { api } from "./api";
+import { ALLERGENS, CITIES, DIETS } from "./choices";
 
 export type SavedProfile = { diet: string; allergens: string[]; city: string; budget: number; address: string; address_label: string };
 
-const DIETS = [["veg", "Veg"], ["jain", "Jain"], ["eggetarian", "Eggetarian"], ["nonveg", "Non-veg"]] as const;
-const ALLERGENS = [["dairy", "Dairy"], ["gluten", "Gluten"], ["soy", "Soy"], ["peanut", "Peanut"], ["tree_nut", "Tree nuts"], ["egg", "Egg"], ["shellfish", "Shellfish"], ["fish", "Fish"]] as const;
-const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
 export function ProfileForm({ saved, next = "/" }: { saved: SavedProfile | null; next?: string }) {
   const [error, setError] = useState("");
