@@ -8,7 +8,7 @@ import { clockTime } from "./time";
 export type ToolStep = Extract<ChatEvent, { type: "tool" }>;
 export type Turn = {
   id: string; role: "user" | "assistant" | "note"; text: string; at: string | number;
-  tools?: ToolStep[]; options?: ShownDish[]; choices?: Extract<ChatEvent, { type: "choices" }>["choices"]; preview?: { preview: Preview; second: boolean }; order?: Order; answeredBy?: string; failed?: boolean;
+  tools?: ToolStep[]; options?: ShownDish[]; choices?: Extract<ChatEvent, { type: "choices" }>["choices"]; preview?: { preview: Preview; second: boolean }; order?: Order; answeredBy?: string; failed?: boolean; /** Place in the waiting line for the AI. */ place?: number;
   spoken?: boolean; state?: "sending" | "sent" | "read";
 };
 
@@ -56,7 +56,7 @@ export function Message({ turn: t, live, busy, onSend }: { turn: Turn; live: boo
       <div className={`bubble ${t.failed ? "error" : ""} ${waiting ? "dots" : ""}`}>
         <span className="sr">{t.role === "user" ? "You: " : "Genie: "}</span>
         {t.preview && <Bill preview={t.preview.preview} />}
-        {waiting ? <span className="typing" role="status" aria-label="Genie is typing"><i /><i /><i /></span> : <p>{t.text}</p>}
+        {waiting ? <span className="typing" role="status" aria-label="Genie is typing"><i /><i /><i />{t.place && <small>{t.place === 1 ? "Many people are asking. You are next." : `Many people are asking. You are number ${t.place} in line.`}</small>}</span> : <p>{t.text}</p>}
         {t.options && (
           <ol className="options">
             {t.options.map((d, i) => (

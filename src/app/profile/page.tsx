@@ -6,6 +6,7 @@ import { getDb } from "@/db/client";
 import { getAuth, siteUrl } from "@/server/auth";
 import { loadProfile } from "@/server/session";
 import { DataBox } from "@/ui/DataBox";
+import { DeviceBox } from "@/ui/DeviceBox";
 import { ProfileForm } from "@/ui/ProfileForm";
 import { SignOut } from "@/ui/SignOut";
 import { TokenBox } from "@/ui/TokenBox";
@@ -26,6 +27,7 @@ export default async function ProfilePage() {
           <ProfileForm saved={p ? { diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, address: p.address, address_label: p.addressLabel } : null} />
         </div>
         {p && <TokenBox endpoint={`${siteUrl()}/mcp`} />}
+        {p && <DeviceBox />}
         {p && <DataBox saved={await listTastes(await getDb(), session.user.id)} />}
       </main>
     </>

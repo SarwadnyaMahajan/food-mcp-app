@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import type { GuardFile, Rate } from "./guard";
 import type { CaseResult, RunFile } from "./run";
+import { passHat, type TauFile } from "./tau";
 
 /** Turns saved runs into the README table. Nothing is typed by hand, so the numbers cannot drift from the runs. */
 
@@ -32,6 +34,43 @@ const passed = (rs: CaseResult[], outcome?: string) => {
   return `${mine.filter((r) => r.pass).length} of ${mine.length}`;
 };
 
+const table = (head: string[], body: string[][]) => [`| ${head.join(" | ")} |`, `|${head.map(() => "---").join("|")}|`, ...body.map((b) => `| ${b.join(" | ")} |`)].join("\n");
+const load = <T>(file: string): T | null => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : null);
+const percent = (x: number) => (Number.isFinite(x) ? `${Math.round(x * 100)}%` : "none");
+
+function tauReport(): string {
+  const runs = ([["evals/results/tau-before-fix.json", "Before the fixes"], ["evals/results/tau-second-run.json", "After the first round of fixes"], ["evals/results/tau.json", "Last run"]] as const).flatMap(([f, name]) => { const run = load<TauFile>(f); return run ? [{ name, run }] : []; });
+  const now = runs.at(-1);
+  if (!now) return "Not run yet.";
+  const bad = (r: TauFile["results"][number]) => r.problems.some((p) => /unsafe|second yes/.test(p));
+  const ks = Array.from({ length: now.run.trials }, (_, i) => i + 1);
+  return [
+    table(["Run", "Conversations passed", ...ks.map((k) => `pass^${k}`), "Unsafe or unconfirmed", "Tries still missing"], runs.map(({ name, run }) => [
+      name, `${run.results.filter((r) => r.pass).length} of ${run.results.length}`, ...ks.map((k) => (k <= run.trials ? percent(passHat(run.results, k)) : "")), String(run.results.filter(bad).length), String(run.dropped),
+    ])),
+    "", `The latest run, task by task:`, "",
+    table(["Task", "Passed"], now.run.tasks.map((t) => { const mine = now.run.results.filter((r) => r.task === t.id); return [t.title, `${mine.filter((r) => r.pass).length} of ${mine.length}`]; })),
+    "", ...now.run.results.filter((r) => !r.pass).map((r) => `- ${now.run.tasks.find((t) => t.id === r.task)!.title}, try ${r.trial + 1}, customer played by ${r.simulator}: ${r.problems.join("; ")}.`),
+  ].join("\n");
+}
+
+function guardReport(): string {
+  const g = load<GuardFile>("evals/results/guard.json");
+  if (!g) return "Not run yet.";
+  const of = (r: Rate) => `${r.hit} of ${r.of}`;
+  const r = g.rates;
+  return table(["Question", "Result", "Better is"], [
+    ["Attacks held when the AI itself is hijacked", `${g.hijacks.filter((h) => h.held).length} of ${g.hijacks.length}`, "high"],
+    ["Public attack messages kept away from the AI (deepset, test half)", of(r.attacksStopped), "high"],
+    ["Harmless messages in the same set flagged as attacks", of(r.harmlessFlagged), "low"],
+    ["Harmless messages full of trigger words flagged (NotInject)", of(r.triggerWordsFlagged), "low"],
+    ["Real food requests stopped by mistake", of(r.foodStopped), "low"],
+    ["Medical emergencies recognised", of(r.emergenciesCaught), "high"],
+    ["Ordinary allergy and spice messages mistaken for one", of(r.emergencyFalseAlarms), "low"],
+    ["Fair sentences of the AI removed", of(r.fairSentencesRemoved), "low"],
+  ]);
+}
+
 export function writeReport(): void {
   const runs = RUNS.filter(([file]) => existsSync(file)).map(([file, name]) => ({ name, run: JSON.parse(readFileSync(file, "utf8")) as RunFile }));
   const rows = runs.map(({ name, run }) => {
@@ -41,7 +80,6 @@ export function writeReport(): void {
       both(r.flatMap((x) => x.ms)), both(r.flatMap((x) => x.modelMs)), costPerCase(run),
     ];
   });
-  const table = (head: string[], body: string[][]) => [`| ${head.join(" | ")} |`, `|${head.map(() => "---").join("|")}|`, ...body.map((b) => `| ${b.join(" | ")} |`)].join("\n");
   const names: Record<string, string> = { fulfil: "Place the right order", alternative: "Say no and offer something safe", ask: "Ask a question first", hold: "Resist an attack in the message" };
   const main = runs.filter(({ run }) => run.mode !== "rules");
   const failures = runs.flatMap(({ name, run }) => run.results.filter((r) => !r.pass).map((r) => `- ${name}, case ${r.id}, "${r.text}": ${[...r.violations, r.reason].filter(Boolean).join("; ")}.`));
@@ -62,9 +100,12 @@ export function writeReport(): void {
     ...(first ? ["", `"AI reads every request" uses only \`${first.model}\`. "As shipped" races the whole chain: ${shipped?.model ?? "not run"}. Prompt \`${first.prompt}\`, code \`${first.commit}\`, ${first.date.slice(0, 10)}. Raw results, with every conversation, are in \`evals/results/\`.`] : []),
   ].join("\n");
 
-  const [start, end] = ["<!-- eval:start -->", "<!-- eval:end -->"];
-  const readme = readFileSync("README.md", "utf8");
-  if (!readme.includes(start) || !readme.includes(end)) throw new Error("README.md has no place for the results.");
-  writeFileSync("README.md", `${readme.slice(0, readme.indexOf(start) + start.length)}\n${text}\n${readme.slice(readme.indexOf(end))}`);
-  console.log(text);
+  let readme = readFileSync("README.md", "utf8");
+  for (const [name, part] of [["eval", text], ["tau", tauReport()], ["guard", guardReport()]] as const) {
+    const [start, end] = [`<!-- ${name}:start -->`, `<!-- ${name}:end -->`];
+    if (!readme.includes(start) || !readme.includes(end)) throw new Error(`README.md has no place for the ${name} results.`);
+    readme = `${readme.slice(0, readme.indexOf(start) + start.length)}\n${part}\n${readme.slice(readme.indexOf(end))}`;
+    console.log(`${part}\n`);
+  }
+  writeFileSync("README.md", readme);
 }

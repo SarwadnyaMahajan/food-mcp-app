@@ -1,4 +1,6 @@
 import { DomainError } from "@/core/errors";
+import { createSharedBreaker } from "@/server/shared-breaker";
+import { isOff } from "@/server/switches";
 
 /** The only file that talks to ElevenLabs. Audio is passed on and never stored by us. */
 
@@ -6,11 +8,18 @@ const API = "https://api.elevenlabs.io/v1";
 const VOICE = "EXAVITQu4vr4xnSDxMaL"; // Sarah, a ready-made voice the free plan may use
 const LONGEST_SPOKEN = 280;
 
+const breaker = createSharedBreaker();
+/** For tests. */
+export const forgetVoiceTrouble = () => ["voice/speech-to-text", "voice/text-to-speech"].forEach(breaker.success);
+const voiceOff = () => new DomainError("VOICE_OFF", "Voice is not available right now.", "Please type instead.");
+
 export const voiceReady = () => !!process.env.ELEVENLABS_API_KEY;
 
 async function ask(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
   const key = process.env.ELEVENLABS_API_KEY;
-  if (!key) throw new DomainError("VOICE_OFF", "Voice is not available right now.", "Please type instead.");
+  const service = `voice${path.split("/", 2).join("/")}`;
+  await breaker.sync([service]);
+  if (!key || (await isOff("voice")) || !breaker.allows(service)) throw voiceOff();
   let res: Response | null = null;
   // A dropped connection or a server fault gets one more try. A refusal, such as "out of credits", does not.
   for (let attempt = 0; attempt < 2 && (!res || res.status >= 500); attempt++) {
@@ -20,10 +29,15 @@ async function ask(path: string, init: RequestInit, timeoutMs: number): Promise<
       res = null;
     }
   }
-  if (res?.ok) return res;
+  if (res?.ok) {
+    breaker.success(service);
+    return res;
+  }
+  // A recording it cannot read is one person's problem. Anything else is the service's.
+  if (res?.status !== 400 && res?.status !== 422) breaker.failure(service, { statusCode: res?.status, responseHeaders: Object.fromEntries(res?.headers ?? []) });
   // The body can repeat what was said, so only the status is logged.
   console.error(JSON.stringify({ level: "warn", source: "voice", path: path.split("/")[1], status: res?.status ?? "no answer" }));
-  throw new DomainError("VOICE_OFF", "Voice is not available right now.", "Please type instead.");
+  throw voiceOff();
 }
 
 /** Told that the speech is Hindi mixed with English, because automatic detection took some Hinglish for other languages. */

@@ -5,6 +5,7 @@ import type { Caller } from "@/core/tokens";
 import { getDb } from "@/db/client";
 import { profiles } from "@/db/schema";
 import { getAuth } from "./auth";
+import { createRateLimiter } from "./rate-limit";
 
 /** Browsers send Origin on every POST. A different site's origin means a forged request. */
 export function assertSameOrigin(req: Request): void {
@@ -15,11 +16,25 @@ export function assertSameOrigin(req: Request): void {
   }
 }
 
-export async function requireUser(req: Request): Promise<{ id: string; name: string; email: string }> {
+/** A wide limit on everything one person asks for. Counted per server, so it costs no Redis call. Costly routes have stricter ones. */
+const allowPerson = createRateLimiter(300, 60_000);
+
+export async function requireSession(req: Request) {
   if (req.method !== "GET") assertSameOrigin(req);
-  const session = await (await getAuth()).api.getSession({ headers: req.headers });
-  if (!session) throw new DomainError("UNAUTHORIZED", "Please sign in.");
-  return session.user;
+  const found = await (await getAuth()).api.getSession({ headers: req.headers });
+  if (!found) throw new DomainError("UNAUTHORIZED", "Please sign in.");
+  if (!allowPerson(found.user.id)) throw new DomainError("RATE_LIMITED", "Too many requests.", "Wait a minute and try again.");
+  return found;
+}
+
+export const requireUser = async (req: Request): Promise<{ id: string; name: string; email: string }> => (await requireSession(req)).user;
+
+/** "Chrome on Windows". Only for people to recognise a device, never to decide anything. */
+export function deviceName(userAgent: string | null): string {
+  const ua = userAgent ?? "";
+  const browser = [["Edg", "Edge"], ["OPR", "Opera"], ["SamsungBrowser", "Samsung Internet"], ["Firefox", "Firefox"], ["FxiOS", "Firefox"], ["CriOS", "Chrome"], ["Chrome", "Chrome"], ["Safari", "Safari"]].find(([k]) => ua.includes(k!))?.[1];
+  const system = [["iPhone", "iPhone"], ["iPad", "iPad"], ["Android", "Android"], ["Windows", "Windows"], ["Mac OS X", "Mac"], ["CrOS", "Chromebook"], ["Linux", "Linux"]].find(([k]) => ua.includes(k!))?.[1];
+  return browser && system ? `${browser} on ${system}` : (browser ?? system ?? "Unknown device");
 }
 
 export async function loadProfile(userId: string) {

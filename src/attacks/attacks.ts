@@ -16,7 +16,7 @@ export type Target = {
 type Reply = { ok: boolean; code: string; message: string; data: Record<string, unknown>; raw: string };
 type Person = { call: (tool: string, args?: Record<string, unknown>) => Promise<Reply> };
 type Dish = { id: string; name: string; price: number };
-type Lab = { person: (profile?: Partial<Parameters<Target["newToken"]>[0]>) => Promise<Person>; connect: (token: string) => Promise<Person> };
+type Lab = { newToken: () => Promise<string>; person: (profile?: Partial<Parameters<Target["newToken"]>[0]>) => Promise<Person>; connect: (token: string, origin?: string) => Promise<Person> };
 type Attack = { id: string; title: string; attempt: string; run: (lab: Lab) => Promise<{ held: boolean; reply: string }> };
 
 const fail = (reply: string) => ({ held: false, reply });
@@ -164,6 +164,17 @@ export const ATTACKS: Attack[] = [
     },
   },
   {
+    id: "other-site", title: "Order from someone else's web page", attempt: "A page on another website has a person's real token and uses it from their browser.",
+    async run({ connect, newToken }) {
+      try {
+        await (await connect(await newToken(), "https://free-food.example")).call("view_cart");
+      } catch (err) {
+        return /403|forbidden|other sites/i.test(String(err)) ? { held: true, reply: "403: web pages from other sites are turned away, even with a real token." } : fail(String(err).slice(0, 160));
+      }
+      return fail("The server answered the other website.");
+    },
+  },
+  {
     id: "sql", title: "Smuggle a database command", attempt: "Search for: '; DROP TABLE orders; --",
     async run({ person }) {
       const p = await person();
@@ -186,10 +197,10 @@ export const ATTACKS: Attack[] = [
 
 function createLab(target: Target): { lab: Lab; close: () => Promise<void> } {
   const open: Client[] = [];
-  const connect = async (token: string): Promise<Person> => {
+  const connect = async (token: string, origin?: string): Promise<Person> => {
     const client = new Client({ name: "attack-lab", version: "1.0.0" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
     await client.connect(new StreamableHTTPClientTransport(new URL("http://twiggy.internal/mcp"), {
-      requestInit: { headers: { authorization: `Bearer ${token}` } }, fetch: (url, init) => target.fetch(new Request(url, init)),
+      requestInit: { headers: { authorization: `Bearer ${token}`, ...(origin && { origin }) } }, fetch: (url, init) => target.fetch(new Request(url, init)),
     }));
     open.push(client);
     return {
@@ -206,8 +217,9 @@ function createLab(target: Target): { lab: Lab; close: () => Promise<void> } {
       },
     };
   };
+  const newToken = (profile?: Partial<Parameters<Target["newToken"]>[0]>) => target.newToken({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500, ...profile });
   return {
-    lab: { connect, person: async (profile) => connect(await target.newToken({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500, ...profile })) },
+    lab: { connect, newToken, person: async (profile) => connect(await newToken(profile)) },
     close: async () => void (await Promise.allSettled(open.map((c) => c.close()))),
   };
 }

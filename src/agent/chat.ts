@@ -10,6 +10,8 @@ import type { Caller } from "@/core/tokens";
 import type { Db } from "@/db/client";
 import { conversations, messages } from "@/db/schema";
 import { maskPii, restorePii, type Masked } from "@/privacy/mask";
+import type { Trace } from "@/server/trace";
+import { screen } from "./guard";
 import { answer, type ChatEvent, type GenieDeps } from "./genie";
 import { newState, type ChatState } from "./state";
 import { connectTools } from "./tools";
@@ -21,7 +23,7 @@ const MOST_HISTORY = 12;
 const LEASE_MS = 90_000;
 
 export type ChatInput = { conversationId?: string; text: string; clientMessageId: string };
-export type ChatDeps = Pick<GenieDeps, "providers" | "breaker" | "mayUseModel" | "mode" | "onUse" | "spoken">;
+export type ChatDeps = Pick<GenieDeps, "providers" | "breaker" | "mayUseModel" | "queue" | "mode" | "onUse" | "spoken"> & { trace?: Trace | null };
 
 async function openConversation(db: Db, caller: Caller, id: string | undefined) {
   const busyUntil = new Date(Date.now() + LEASE_MS);
@@ -44,7 +46,8 @@ async function openConversation(db: Db, caller: Caller, id: string | undefined) 
 /** The messages the summary does not cover yet. */
 async function recentHistory(db: Db, conversationId: string, after: number): Promise<ModelMessage[]> {
   const rows = await db.select({ role: messages.role, text: messages.text }).from(messages).where(and(eq(messages.conversationId, conversationId), gt(messages.id, after))).orderBy(desc(messages.id)).limit(MOST_HISTORY);
-  return rows.reverse().map((m) => ({ role: m.role, content: m.text }));
+  // An earlier attempt to give the AI orders is not read to it now either, and Genie's own answer may have quoted it.
+  return rows.reverse().map((m) => ({ role: m.role, content: screen(m.text).length ? "[message left out]" : m.text }));
 }
 
 /**
@@ -56,6 +59,9 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
   const conversation = await openConversation(db, caller, input.conversationId);
   const { id } = conversation;
   const state = conversation.state;
+  const { trace } = deps;
+  // The same id is in our logs. It is random, and LangSmith groups one chat's messages by it.
+  trace?.note({ thread_id: id, spoken: !!deps.spoken });
   send({ type: "start", conversationId: id });
 
   const replies: string[] = [];
@@ -73,6 +79,10 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
       safeToSave = false;
       masked = { text: input.text, originals: new Map(), counts: state.maskCounts };
     }
+    const signs = screen(input.text);
+    trace?.note({ guard: signs });
+    if (safe) trace?.asked(masked.text);
+    if (signs.length) console.error(JSON.stringify({ level: "warn", source: "guard", conversationId: id, signs }));
     const history = safe ? await recentHistory(db, id, conversation.summaryUpTo) : [];
     const saved = await db
       .insert(messages)
@@ -88,8 +98,12 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
     await answer(
       {
         ...deps,
-        mode: safe ? deps.mode : "rules",
+        mode: safe && !signs.length ? deps.mode : "rules",
         notes: conversation.summary,
+        onUse: (use, io) => {
+          deps.onUse?.(use, io);
+          trace?.model(use, io);
+        },
         call: tools.call,
         check: async (subject) => {
           const q = await parseQuery(db, subject);
@@ -103,6 +117,9 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
           forget: (words) => forgetTaste(db, caller.userId, words),
         },
         emit: (event) => {
+          if (event.type === "tool") trace?.tool(event);
+          else if (event.type === "done") trace?.note({ answered_by: event.answeredBy });
+          else if (event.type === "waiting") trace?.note({ waited_in_line: true });
           if (event.type !== "text") return send(event);
           replies.push(event.text);
           send({ type: "text", text: restorePii(event.text, masked.originals) });
@@ -112,10 +129,13 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
     );
     if (replies.length) await db.insert(messages).values({ conversationId: id, role: "assistant", text: safeToSave ? replies.join("\n") : "[reply hidden]" });
   } catch (err) {
+    trace?.failed(err instanceof Error ? err.name : "unknown");
     state.pending = undefined; // after a failure, an old "yes" must not order anything
     console.error(JSON.stringify({ level: "error", source: "chat", conversationId: id, message: err instanceof Error ? err.message : "unknown" }));
     send({ type: "error", message: "Something went wrong on my side. Nothing new was ordered unless you see an order above. Please try again." });
   } finally {
+    if (safeToSave && replies.length) trace?.answered(replies.join("\n"));
+    trace?.end();
     await tools?.close().catch(() => {});
     await db.update(conversations).set({ state, busyUntil: null, lastActiveAt: new Date() }).where(eq(conversations.id, id));
   }

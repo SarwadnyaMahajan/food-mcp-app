@@ -2,6 +2,7 @@ import { DomainError } from "@/core/errors";
 import { authenticate, type Caller } from "@/core/tokens";
 import { getDb } from "@/db/client";
 import { serveMcp } from "@/mcp/handler";
+import { siteUrl } from "@/server/auth";
 import { clientIp, respond } from "@/server/http";
 import { createSharedLimiter } from "@/server/rate-limit";
 
@@ -13,7 +14,15 @@ const allowFailedLogin = createSharedLimiter("mcp-login", 60, 60_000);
 
 const refuse = (error: DomainError) => respond(() => Promise.reject(error));
 
+/** Assistants send no Origin. A browser always does, so any other website's page is turned away before its token is even read. */
+const fromAnotherSite = (req: Request) => {
+  const origin = req.headers.get("origin");
+  if (!origin || (origin !== "null" && !/^https?:/i.test(origin))) return false; // desktop apps use their own schemes
+  return !URL.canParse(origin) || ![new URL(siteUrl()).host, req.headers.get("x-forwarded-host") ?? req.headers.get("host")].includes(new URL(origin).host);
+};
+
 async function handle(req: Request): Promise<Response> {
+  if (fromAnotherSite(req)) return refuse(new DomainError("FORBIDDEN", "Web pages from other sites may not use this server."));
   let caller: Caller | null;
   try {
     caller = await authenticate(await getDb(), req.headers.get("authorization"));

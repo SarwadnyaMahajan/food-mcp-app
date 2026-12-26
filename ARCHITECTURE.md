@@ -19,7 +19,7 @@ flowchart LR
   audit[Safety audit, plain SQL] --> db
 ```
 
-Everything above runs as one Next.js app on Vercel in Singapore, next to a Neon Postgres database. Upstash Redis holds only rate-limit counters.
+Everything above runs as one Next.js app on Vercel in Singapore, next to a Neon Postgres database. Upstash Redis holds only short-lived numbers: rate limits, the waiting line for the AI, which services are down, and the off switches.
 
 ## The parts
 
@@ -32,7 +32,8 @@ Everything above runs as one Next.js app on Vercel in Singapore, next to a Neon 
 | `src/privacy` | Hides phone numbers, emails, cards and more | |
 | `src/audit` | Checks every order again in plain SQL | Import `src/core`, so one bug cannot hide in both |
 | `src/attacks` | One attack list, run by tests, the Attack Lab page and `npm run attack` | |
-| `src/server`, `src/app`, `src/ui` | Login, limits, routes, pages | |
+| `src/server` | Login, limits, the waiting line, circuit breakers, off switches, traces for LangSmith | |
+| `src/app`, `src/ui` | Routes, pages | |
 
 ## Why the confirmation id lives in code
 
@@ -44,13 +45,28 @@ Ten simultaneous `place_order` calls create one order: the cart row is locked, a
 
 ## How Genie decides to ask or act
 
-1. **Commands** such as "yes", "make it two", "swap it for something less spicy" are read by code.
+1. **Commands** such as "yes, please place it", "make it two", "swap it for something less spicy" are read by code.
 2. **Food requests** go through a food dictionary stored in the database. If it knows every word, code searches directly.
 3. **Anything else** goes to a model, with at most 3 steps and 40 seconds in total. A model still working after 1.5 seconds gets a rival, and the first good answer wins. This is safe because models only suggest: asking two cannot order twice.
 
 Hindi in Devanagari is spelled in Latin letters first, so one parser reads both. The model still sees the original.
 
 Genie **asks** when there is no dish, cuisine, limit or cart to work from, when a named restaurant does not exist, or when "it" could mean two things. It **acts** when something fits every limit, and then shows the bill. When nothing fits, it says which limit failed and offers the closest safe dishes, but adds nothing by itself.
+
+## Guardrails around the AI
+
+```mermaid
+flowchart LR
+  message([Message]) --> mask[Hide personal details] --> sick{Emergency?}
+  sick -->|yes| help[Call 112]
+  sick -->|no| code{Code understands it?}
+  code -->|yes| rules[Code answers]
+  code -->|no| steer{Steering the AI, or not about food?}
+  steer -->|yes| rules
+  steer -->|no| ai[AI suggests] --> tools[MCP tools check everything] --> words[Unsafe sentences removed] --> reply([Reply])
+```
+
+The checks before and after the AI are extra layers and will miss things. The tools in the middle are the real protection: they hold even when the AI does whatever an attacker wants, and a test with every release proves it.
 
 ## Chat memory
 
@@ -96,6 +112,33 @@ erDiagram
 - The food dictionary (`concepts`) links dishes to ingredients and allergens. Only facts marked as certain may block a dish.
 - Order status is worked out from the clock when someone looks, and each step is stored with its due time. No background worker is needed.
 
+## Many people at once
+
+```mermaid
+flowchart LR
+  people([Many people]) --> balance[Vercel spreads requests] --> a[Server] & b[Server] & c[Server]
+  a & b & c --> limits{Limits per person} --> rules[Code answers most messages]
+  limits --> line[Waiting line for the AI, 4 at a time]
+  line --> breaker{Circuit breaker} --> ai[Four free models]
+  line -->|line full, or 8 seconds passed| rules
+  a & b & c <--> redis[(Redis: shared numbers)]
+  rules --> pg[(Postgres)]
+```
+
+| Concern | What we do |
+|---|---|
+| **Load balancing** | Vercel spreads requests and adds servers. This is safe because a server remembers nothing it needs: carts, chats and logins are in Postgres, and every MCP request carries its own login. One order can be searched, previewed and placed by three different servers |
+| **Queuing** | Only the AI is scarce, so only the AI has a line. Four answers run at once, eight people wait in order and see their place, and anyone else is answered by code at once. A place expires after 45 seconds, so a crashed server cannot block the line. If Redis is away, each server keeps its own line |
+| **Circuit breaker** | A model, voice or Redis that keeps failing is skipped. After a rest, one request tries it before everyone else does. For models and voice, one server that finds a fault tells the others |
+| **Scaling** | Restaurant lists and dictionary words are kept in memory for a minute. The order page asks the database when the next step is due, not every 4 seconds. Whatever decides safety, price or an order is always read fresh |
+| **Too much load** | If no database connection is free, the reply is "very busy, nothing was changed" with a time to try again |
+| **Sessions** | Stored in the database, so signing out works at once on every server. At most 10 devices a person. The profile page lists them |
+| **Off switches** | `npm run switch -- ai off` (or `voice`, `orders`) reaches every server within 15 seconds, without a release |
+
+Ordering itself has no queue on purpose. It is one short database transaction, and a person who said yes should hear at once whether it worked.
+
+**Tested:** three copies of the app on one laptop with a real Postgres, each request sent to the next copy. The results are in the [README](README.md#load-test). It shows that servers can be added and lost safely. It does not show what Vercel's or Neon's free plan can carry, because we did not load those.
+
 ## When something fails
 
 | Failure | What happens |
@@ -103,7 +146,11 @@ erDiagram
 | A model is slow or silent | The next one is asked after 1.5 seconds, and the first good answer wins |
 | Voice is down or over its limit | A clear message, and typing works. Replies fall back to the browser's own voice |
 | Every model is down or out of quota | Rules answer. Simple requests work as normal |
-| Redis is down | Each server counts its own limits |
+| The AI has too many users | People wait up to 8 seconds in order, then code answers |
+| Redis is down | Each server counts its own limits and keeps its own line. After two failures it is left alone for 10 seconds, so nobody waits for it |
+| LangSmith is down or over its limit | Replies are not affected. It is left alone for 5 minutes, or an hour if the key or allowance is the problem |
+| A server dies | The next request goes to another one. Carts, chats and confirmations are in the database |
+| No database connection is free | "Very busy, nothing was changed", and when to try again |
 | The browser disconnects | The answer still finishes, is saved, and appears after a refresh |
 | A message is sent twice | Answered once |
 | The database is down | Nothing is added or ordered |
@@ -115,6 +162,7 @@ erDiagram
 | One app | Microservices | One person, five days, no money | Parts cannot scale separately |
 | Postgres rules and dictionary | Vector search | A wrong "similar" dish is dangerous with allergies | New words need adding by hand |
 | Three free models | One paid model | No budget | Quality varies and quotas are small |
+| A waiting line only for the AI | A queue for every message | Code answers most messages in milliseconds | None that we know of |
 | Order status on read | A queue and workers | Always correct without a worker | Nothing is pushed unless someone is connected |
 | Asking two models when one is slow | Waiting for the first | Replies come sooner | Uses more of the free quotas |
 | Fixed tools | Letting the model write SQL | One bad query could skip the allergy filter | Less flexible questions |
@@ -125,8 +173,8 @@ More detail is in [docs/adr](docs/adr), the [threat model](docs/threat-model.md)
 
 | Stage | Change |
 |---|---|
-| Now | One stateless app, one Postgres, Redis for counters |
-| About 10 times the load | Read replicas, a cached catalogue, a worker for order status |
+| Now | A stateless app on as many servers as Vercel starts, one Postgres, Redis for shared numbers |
+| About 10 times the load | A paid AI plan, which is the first real limit, then read replicas and a worker for order status |
 | About 100 times | Orders split by city, a search engine for the catalogue, Kafka fed from `order_events` |
 
-Each step should wait until measured load asks for it. A light check with five users at once is in the README. We have not stress-tested the live site.
+Each step should wait until measured load asks for it. The live site had only a light check with five users at once. The heavy test ran on a laptop.

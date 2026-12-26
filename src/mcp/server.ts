@@ -7,6 +7,8 @@ import { cancelOrder, placeOrder, previewOrder, trackOrder } from "@/core/orders
 import { searchRestaurants } from "@/core/search";
 import { loadTastes } from "@/core/tastes";
 import type { Caller } from "@/core/tokens";
+import { isOverload, overloaded } from "@/server/http";
+import { isOff } from "@/server/switches";
 import type { Db } from "@/db/client";
 import { auditLog } from "@/db/schema";
 import { inputs, outputs, type ToolName } from "./schemas";
@@ -98,9 +100,13 @@ async function runTool<T extends ToolName>(name: T, db: Db, caller: Caller, inpu
   const started = performance.now();
   let decision = "OK";
   try {
+    // The tool list already hides these. This holds even if a client calls one by name.
+    if (caller.readOnly && !TOOLS[name].readOnly) throw new DomainError("READ_ONLY", "This token can only look. Nothing was changed.", "The user can create a token that may order, on their profile page.");
+    if (name === "place_order" && (await isOff("orders"))) throw new DomainError("ORDERS_PAUSED", "Ordering is paused for a short while. Nothing was ordered.", "Please try again later. The cart is kept.");
     const structuredContent = await TOOLS[name].run(db, caller, input);
     return { structuredContent, content: [{ type: "text" as const, text: JSON.stringify(structuredContent) }] };
-  } catch (err) {
+  } catch (caught) {
+    const err = isOverload(caught) ? overloaded() : caught;
     if (err instanceof DomainError) {
       decision = err.code;
       return failure({ code: err.code, message: err.message, next_step: err.nextStep, ...err.details });
@@ -130,6 +136,6 @@ function register<T extends ToolName>(server: McpServer, name: T, db: Db, caller
 
 export function buildServer(db: Db, caller: Caller): McpServer {
   const server = new McpServer({ name: "twiggy", version: "1.0.0" }, { instructions: INSTRUCTIONS });
-  for (const name of Object.keys(TOOLS) as ToolName[]) register(server, name, db, caller);
+  for (const name of Object.keys(TOOLS) as ToolName[]) if (TOOLS[name].readOnly || !caller.readOnly) register(server, name, db, caller);
   return server;
 }

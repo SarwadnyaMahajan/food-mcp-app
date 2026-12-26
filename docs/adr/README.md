@@ -28,3 +28,9 @@ On free plans a single model sometimes takes many seconds. After 1.5 seconds we 
 
 ## 9. Speech becomes text before anything else
 Voice has no path of its own. The text enters the chat like a typed message, so every rule and test already covers it. **Reconsider if** people want to interrupt Genie while it speaks, which needs a live audio connection.
+
+## 10. A waiting line for the AI only
+Free AI plans are the one thing that runs out when many people come at once, so four answers run at a time and up to eight people wait in order. The line lives in Redis, so all servers share it. Orders have no queue: they are one short transaction, and people should hear at once whether it worked. **The cost:** in a rush some people get a plainer answer from code. **Reconsider if** we pay for a larger AI plan, or real kitchens need orders delivered to them.
+
+## 11. LangSmith, with numbers only
+Logs show that something was slow; a trace shows which step. Notes are taken in memory and sent after the reply. We write them ourselves instead of using the automatic AI SDK tracing, because that would send every prompt, and most replies need no AI and would not appear at all. **The cost:** by default you see that a reply went wrong, but not its words. **Reconsider if** people can agree to share their chats, or we need alerts across many services.

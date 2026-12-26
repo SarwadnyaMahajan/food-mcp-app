@@ -2,24 +2,74 @@ import { createGoogle } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError, streamText, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
+import type { Breaker } from "@/server/breaker";
 
 export type Provider = { name: string; model: LanguageModel };
 export type ModelCall = { id: string; name: string; input: Record<string, unknown> };
 export type ModelStep = { provider: string; text: string; calls: ModelCall[]; messages: ModelMessage[] };
 /** One attempt at one provider. Numbers only, so it is safe to log or count. */
-export type ModelUse = { provider: string; model: string; ok: boolean; status?: number; inputTokens: number; outputTokens: number; ms: number };
+export type ModelUse = { provider: string; model: string; ok: boolean; status?: number; inputTokens: number; outputTokens: number; ms: number;
+  /** Another model answered first. Neither a success nor a failure. */
+  late?: boolean };
+/** What was asked and answered. Masked text, but still text: never log it. */
+export type ModelIo = { messages: ModelMessage[]; text: string; calls: ModelCall[] };
 
 const FIRST_CHUNK_MS = 8_000;
 const TOTAL_MS = 20_000;
 const MIN_USEFUL_MS = 1_500;
 const HEDGE_MS = 1_500;
 
+/** One pool per client, shared by its primary and backup models. */
+export function geminiFromEnv(env: Record<string, string | undefined> = process.env) {
+  const keys = new Set<string>();
+  for (const suffix of ["", "_2", "_3", "_4"]) {
+    const key = env["GOOGLE_GENERATIVE_AI_API_KEY" + suffix]?.trim();
+    if (key) keys.add(key);
+  }
+  const pool = Array.from(keys, (key) => ({ key, until: 0 }));
+  if (!pool.length) return undefined;
+
+  let next = 0;
+  return createGoogle({
+    apiKey: pool[0]!.key,
+    // Gemini generation requests have replayable JSON bodies. Retry before streaming starts.
+    fetch: async (url, init) => {
+      const tried = new Set<number>();
+      while (true) {
+        let slot = next;
+        while (tried.has(slot) || pool[slot]!.until > Date.now()) {
+          slot = (slot + 1) % pool.length;
+          if (slot === next) return new Response("Gemini keys cooling down", { status: 429 });
+        }
+        const entry = pool[slot]!;
+        tried.add(slot);
+        next = (slot + 1) % pool.length;
+
+        const headers = new Headers(init?.headers);
+        headers.set("x-goog-api-key", entry.key);
+        const response = await fetch(url, { ...init, headers });
+        if (![401, 403, 429].includes(response.status)) return response;
+
+        const now = Date.now();
+        const retry = response.headers.get("retry-after")?.trim();
+        const until = retry && /^\d+$/.test(retry) ? now + Number(retry) * 1000 : Date.parse(retry ?? "");
+        entry.until = Math.max(entry.until, until > now ? until : now + (response.status === 429 ? 60_000 : 300_000));
+        if (pool.some((item, i) => !tried.has(i) && item.until <= Date.now())) {
+          await response.body?.cancel();
+        } else {
+          return response;
+        }
+      }
+    },
+  });
+}
+
 /** Free tiers only, in order of preference. A provider without a key is left out. */
 export function providersFromEnv(env: NodeJS.ProcessEnv = process.env): Provider[] {
   const list: Provider[] = [];
-  if (env.GOOGLE_GENERATIVE_AI_API_KEY) {
+  const google = geminiFromEnv(env);
+  if (google) {
     // Lite models: on the free tier the full Flash models were often overloaded (503s and timeouts, Dec 2026).
-    const google = createGoogle({ apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY });
     list.push({ name: "gemini", model: google(env.GEMINI_MODEL ?? "gemini-3.5-flash-lite") });
     list.push({ name: "gemini-backup", model: google(env.GEMINI_BACKUP_MODEL ?? "gemini-3.1-flash-lite") });
   }
@@ -31,37 +81,11 @@ export function providersFromEnv(env: NodeJS.ProcessEnv = process.env): Provider
   return list;
 }
 
-/** Remembers which providers are failing, so users do not wait for them again. */
-export function createBreaker() {
-  const until = new Map<string, number>();
-  const failures = new Map<string, number>();
-  return {
-    open: (name: string, now = Date.now()) => (until.get(name) ?? 0) > now,
-    success: (name: string) => {
-      failures.delete(name);
-      until.delete(name);
-    },
-    failure(name: string, err: unknown, now = Date.now()) {
-      const n = (failures.get(name) ?? 0) + 1;
-      failures.set(name, n);
-      if (APICallError.isInstance(err) && err.statusCode === 429) {
-        const wait = Number(err.responseHeaders?.["retry-after"]);
-        until.set(name, now + Math.min(Number.isFinite(wait) && wait > 0 ? wait * 1000 : 60_000, 3_600_000));
-      } else if (APICallError.isInstance(err) && [400, 401, 403, 404].includes(err.statusCode ?? 0)) {
-        until.set(name, now + 300_000); // a bad key or model name will not fix itself
-      } else if (n >= 2) {
-        until.set(name, now + 60_000);
-      }
-    },
-  };
-}
-export type Breaker = ReturnType<typeof createBreaker>;
-
 type ModelInput = { instructions: string; messages: ModelMessage[]; tools?: ToolSet };
 type RunOptions = {
   /** When this message must be done, as a time in milliseconds. */
   deadline?: number;
-  onUse?: (use: ModelUse) => void;
+  onUse?: (use: ModelUse, io?: ModelIo) => void;
   firstChunkMs?: number;
   /** How long to wait for one provider before also asking the next. */
   hedgeMs?: number;
@@ -93,10 +117,13 @@ async function askOne({ name, model }: Provider, breaker: Breaker, input: ModelI
     if (!text.trim() && calls.length === 0) throw new Error("empty reply");
     const [response, usage] = await Promise.all([result.response, result.usage]);
     breaker.success(name);
-    options.onUse?.({ ...used, ok: true, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, ms: Date.now() - started });
+    options.onUse?.({ ...used, ok: true, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0, ms: Date.now() - started }, { messages: input.messages, text: text.trim(), calls });
     return { provider: name, text: text.trim(), calls, messages: response.messages };
   } catch (err) {
-    if (stop.signal.reason === LOST_RACE) return null; // slower, not broken
+    if (stop.signal.reason === LOST_RACE) {
+      options.onUse?.({ ...used, ok: false, late: true, inputTokens: 0, outputTokens: 0, ms: Date.now() - started });
+      return null; // slower, not broken
+    }
     breaker.failure(name, err);
     options.onUse?.({ ...used, ok: false, status: APICallError.isInstance(err) ? err.statusCode : undefined, inputTokens: 0, outputTokens: 0, ms: Date.now() - started });
     // Provider errors can echo the prompt, so only the kind of failure is logged.
@@ -112,7 +139,8 @@ async function askOne({ name, model }: Provider, breaker: Breaker, input: ModelI
  * If a provider is slow, the next one is asked as well and the first good answer wins. Models only suggest,
  * so asking two cannot do anything twice. Returns null when every provider is out, which switches Genie to rules.
  */
-export function runModel(providers: Provider[], breaker: Breaker, input: ModelInput, options: RunOptions = {}): Promise<ModelStep | null> {
+export async function runModel(providers: Provider[], breaker: Breaker, input: ModelInput, options: RunOptions = {}): Promise<ModelStep | null> {
+  await breaker.sync(providers.map((p) => p.name));
   const waiting = [...providers];
   const running = new Set<AbortController>();
   return new Promise((resolve) => {
@@ -128,9 +156,10 @@ export function runModel(providers: Provider[], breaker: Breaker, input: ModelIn
     const startNext = () => {
       clearTimeout(hedge);
       if (done) return;
-      while (waiting[0] && breaker.open(waiting[0].name)) waiting.shift();
+      const late = (options.deadline ?? Infinity) - Date.now() < MIN_USEFUL_MS;
+      while (!late && waiting[0] && !breaker.allows(waiting[0].name)) waiting.shift();
       const provider = waiting.shift();
-      if (!provider || (options.deadline ?? Infinity) - Date.now() < MIN_USEFUL_MS) {
+      if (late || !provider) {
         if (!running.size) finish(null);
         return;
       }

@@ -4,7 +4,7 @@ import { addToCart } from "@/core/cart";
 import { rememberTaste } from "@/core/tastes";
 import type { Connection, Db } from "@/db/client";
 import { conversations, dishes, groups, messages, orders, profiles, restaurants, sessions, tastes, users } from "@/db/schema";
-import { speakable } from "@/voice/elevenlabs";
+import { forgetVoiceTrouble, speakable } from "@/voice/elevenlabs";
 import { seededDb } from "../helpers";
 
 let connection: Connection;
@@ -55,6 +55,7 @@ describe("voice", () => {
     vi.stubEnv("ELEVENLABS_API_KEY", "test-key");
     vi.stubGlobal("fetch", outside);
     outside.mockReset();
+    forgetVoiceTrouble();
   });
   afterEach(() => {
     vi.unstubAllEnvs();

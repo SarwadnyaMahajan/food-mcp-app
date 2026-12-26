@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chat, type ChatDeps } from "@/agent/chat";
 import type { ChatEvent } from "@/agent/genie";
-import { createBreaker } from "@/agent/llm";
+import { createBreaker } from "@/server/breaker";
 import { addToCart, viewCart } from "@/core/cart";
 import { addToGroup, myGroup, startGroup, stopGroup, viewGroup } from "@/core/groups";
 import { answerHistory, periodRange, usualOrder } from "@/core/history";

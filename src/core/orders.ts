@@ -125,6 +125,14 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
   return trackOrder(db, caller, outcome.orderId, now);
 }
 
+/** Milliseconds until an order reaches its next step by itself. Null when it is finished. */
+export function msToNextStep(order: { status: OrderStatus; placed_at: string }, now = Date.now()): number | null {
+  if (isFinal(order.status)) return null;
+  const age = now - Date.parse(order.placed_at);
+  const next = Object.values(SIMULATOR_SECONDS).find((seconds) => seconds * 1000 > age);
+  return next === undefined ? 0 : next * 1000 - age;
+}
+
 const FLOW = Object.entries(SIMULATOR_SECONDS) as [Exclude<OrderStatus, "CANCELLED">, number][];
 const isFinal = (s: OrderStatus) => s === "DELIVERED" || s === "CANCELLED";
 const canCancel = (s: OrderStatus) => s === "PLACED" || s === "ACCEPTED";

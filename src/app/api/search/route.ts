@@ -3,9 +3,13 @@ import { DomainError } from "@/core/errors";
 import { searchRestaurants } from "@/core/search";
 import { authenticate } from "@/core/tokens";
 import { getDb } from "@/db/client";
-import { respond } from "@/server/http";
+import { clientIp, respond } from "@/server/http";
+import { createSharedLimiter } from "@/server/rate-limit";
 
 export const dynamic = "force-dynamic";
+
+const allow = createSharedLimiter("search", 300, 60_000);
+const allowFailedLogin = createSharedLimiter("search-login", 60, 60_000);
 
 const number = (max: number) => z.coerce.number().min(0).max(max).optional();
 const Params = z.object({
@@ -24,6 +28,7 @@ export const GET = (req: Request) =>
   respond(async () => {
     const db = await getDb();
     const caller = await authenticate(db, req.headers.get("authorization"));
+    if (!(await (caller ? allow(caller.userId) : allowFailedLogin(clientIp(req))))) throw new DomainError("RATE_LIMITED", "Too many requests.", "Wait a minute and try again.");
     if (!caller) throw new DomainError("UNAUTHORIZED", "A valid bearer token is required.", "Get one from POST /api/eval/token.");
     const parsed = Params.safeParse(Object.fromEntries(new URL(req.url).searchParams));
     if (!parsed.success) {

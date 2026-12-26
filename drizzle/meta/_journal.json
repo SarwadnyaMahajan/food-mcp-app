@@ -36,6 +36,13 @@
       "when": 1798217832760,
       "tag": "0004_tastes_and_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798273182149,
+      "tag": "0005_token_scope",
+      "breakpoints": true
     }
   ]
 }

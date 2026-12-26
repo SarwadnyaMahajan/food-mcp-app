@@ -1,13 +1,14 @@
 import { asc, desc, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { restaurants } from "@/db/schema";
+import { cached } from "./cached";
 
 export type Place = { id: string; name: string; cuisine: string; rating: number; open: boolean };
 
-/** Every restaurant in one city, open ones and the best rated first. */
-export const placesIn = (db: Db, city: string): Promise<Place[]> =>
+/** Every restaurant in one city, open ones and the best rated first. The cart and the order check again whether a kitchen is open. */
+export const placesIn = cached<Place[]>(60_000, (db: Db, city) =>
   db.select({ id: restaurants.id, name: restaurants.name, cuisine: restaurants.cuisine, rating: restaurants.rating, open: restaurants.isOpen })
-    .from(restaurants).where(eq(restaurants.city, city)).orderBy(desc(restaurants.isOpen), desc(restaurants.rating), asc(restaurants.id));
+    .from(restaurants).where(eq(restaurants.city, city)).orderBy(desc(restaurants.isOpen), desc(restaurants.rating), asc(restaurants.id)));
 
 /**
  * Finds restaurants named in a message. People leave out the number in "Urban Junction 109", and names such as

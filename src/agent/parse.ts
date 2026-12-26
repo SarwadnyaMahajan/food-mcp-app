@@ -32,6 +32,44 @@ export type Command =
 
 const YES = /^(yes|yess+|y|yeah|yep|yup|ok|okay|sure|confirm(ed)?|correct|go ahead|do it|(yes |ok |okay )?(please )?(place|confirm) (it|the order|my order|this order|order)|order it|haan?( ?ji)?|ji haan?|theek hai|thik hai|kar do|order kar do|mangwa do)( please| bhai| do it| go ahead)?$/;
 const HINGLISH_YES = /^(?:(?:yes|haan?|ji|haan? ji|ji haan?|ok|okay|theek hai|thik hai|bilkul) )(?:bilkul )?(?:order )?(?:kar do|karo|kar dijiye|mangwa do|laga do|confirm kar do|place kar do|theek hai)$/;
+
+/** Opens a firm yes. "Great" and "perfect" are not here: people also say them before "but". */
+const FIRM_YES = /^(?:yes+|yeah|yep|yup|ya|ok(?:ay)?|sure|haan?|han|ji|bilkul|the+k hai|thik hai|absolutely|definitely|of course|confirm(?:ed)?)\b/;
+const PLACE_IT = /\b(?:(?:place|confirm|book|complete|finali[sz]e) (?:it|this|that|(?:the |my |this )?order)|go ahead|proceed|order (?:it|this|that)|check ?out|(?:sounds|looks) (?:good|great|perfect|fine)|works for me|that works|i(?: am|'m) sure|i (?:agree|confirm)|do it|(?:kar|bhej|mangwa|mangva|laga|de) ?(?:do|dijiye|dena)|(?:order|place|ples|confirm|check ?out) karo)\b/;
+/** The only words a yes may contain. Anything else, such as a number, a dish, "but" or "not", could be a change, so it is no yes. */
+const YES_WORDS = new Set(
+  "let's lets ples pleez pliz kanpharm kanpharma konpharm kanfarm yes yess yeah yep yup ya ok okay sure absolutely definitely of course i i'm i'll we we'll am is it it's its that's this that the my our order bill total all everything right correct good great fine perfect perfectly amount sounds looks works work for me us you can could will would like want to please pls kindly just go ahead do place confirm confirmed book complete finalize finalise proceed checkout check out agree now then so and very much thanks thank genie bhai yaar haan han haa ha ji bilkul theek thik theekh hai sahi ekdum pakka wahi yahi ye yeh isko ise bas order kar karo dijiye dena bhej mangwa mangva laga de mera meri".split(" "),
+);
+/**
+ * A yes to a question Genie has just asked, in someone's own words. `onlyDish` is the one dish on the bill, if there
+ * is just one: "yes, go ahead with the masala dosa" is a yes to that bill, and a change to any other.
+ */
+export function agrees(raw: string, onlyDish?: string): boolean {
+  let t = readEmoji(tidy(raw));
+  if (onlyDish) {
+    const named = new RegExp(`(?:\\b(?:with|for) )?(?:\\b(?:just|only) )?(?:\\bthe )?\\b${onlyDish.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "")}\\b`, "u");
+    if (!named.test(t)) return false;
+    t = t.replace(named, " ").replace(/\s+/g, " ").trim();
+  }
+  const firm = FIRM_YES.test(t);
+  const act = PLACE_IT.test(t);
+  if (!firm && !act) return false;
+  if (raw.includes("?") && !firm) return false; // "can you confirm the order?" asks something
+  if (/\bthank/.test(t) && !act) return false; // "okay, thank you so much" ends a talk
+  if (/\b(?:is|will|can|could|would) (?:it|this|that|i|you|we|the|my)\b/.test(t) && !act) return false; // "ok is it good"
+  // "do" is also two in Hindi: "haan, do order kar do".
+  if (/\bdo\b(?! it)/.test(t.replace(/\b(?:kar|bhej|mangwa|mangva|laga|de) ?do\b|\b(?:please|just|yes) do\b/g, " "))) return false;
+  return t.split(/[^\p{L}\p{N}']+/u).filter(Boolean).every((w) => YES_WORDS.has(w));
+}
+/** Starts with a yes and asks for no change, but has words we cannot place. Worth asking once more. */
+export const almostAgrees = (raw: string): boolean => {
+  const t = tidy(raw);
+  return FIRM_YES.test(t) && !/\b(?:but|except|instead|change|swap|replace|add|also|too|more|less|without|remove|extra|make|no|not|don't|nahi|different|another|other|cheaper|faster|with|aur|lekin|par)\b|\d/.test(t);
+};
+/** "My plans changed, can you please cancel the order I just placed?" Questions about cancelling are left alone. */
+const wantsToCancel = (t: string): boolean =>
+  /\bcancel (?:(?:it|that|this)(?! \w*(?:dosa|dish|item|one)\b)|everything|(?:(?:the|my|this|that|whole|entire|last|latest) ){0,2}order)\b|\border (?:ko )?cancel (?:kar|kr)/.test(t) &&
+  !/\b(?:don't|do not|not|never|if|how|when|later|fees?|charges?|policy|possible|still|why|without|instead|but|mat|and (?:then )?(?:order|get|add|i want))\b/.test(t) && !/^(?:can|may|could) i\b/.test(t);
 const NO = /^(no|nope|nah|nahi|nahin|not now|not yet|don'?t( order)?( it)?|stop|wait|mat karo|rehne do|no thanks?( you)?|never ?mind)( yaar| bhai)?$/;
 
 export const tidy = (text: string): string =>
@@ -63,7 +101,7 @@ export function parseCommand(raw: string): Command | null {
   if (/^(hi+|hello|hey|namaste|help|what can you do|good (morning|afternoon|evening))( there| genie)*$/.test(t)) return { kind: "greeting" };
   if (/^(?:(?:ok|okay|great|nice|cool|perfect) )?(?:thanks?|thank (?:you|u)|thx|shukriya|dhanyavaad|dhanyawad)(?: (?:so|very|much|a lot|again|genie|bhai|yaar)){0,3}$/.test(t)) return { kind: "thanks" };
   if (/^(?:(?:ok|okay) )?(?:bye+|bye bye|good ?bye|good night|see (?:you|ya)|alvida|phir milenge)(?: (?:genie|later|bhai|soon)){0,2}$/.test(t)) return { kind: "bye" };
-  if (/^(cancel|cancel it|cancel (my|the|this) (last )?order|(my |the )?order cancel( kar do| karo)?|please cancel (my|the) order)$/.test(t)) return { kind: "cancel_order" };
+  if (/^(cancel|cancel it|cancel (my|the|this) (last )?order|(my |the )?order cancel( kar do| karo)?|please cancel (my|the) order)$/.test(t) || wantsToCancel(t)) return { kind: "cancel_order" };
   if (/^(please )?(track( (it|my order|the order|order))?|where('s| is) (my|the) (order|food)( now)?|(what('s| is) the )?(order )?status( of my order)?|(mera )?(order|khana) (kahan|kaha) hai)$/.test(t)) return { kind: "track" };
   if (/^((show|view|see|check|open|what('s| is) in) )?(me )?(my |the )?cart( please)?$/.test(t)) return { kind: "view_cart" };
   if (/^(?:(?:what(?:'s| is) )?(?:the |my )?(?:total|bill)(?: amount| price| cost)?(?: now)?|how much (?:is (?:it|that|this|the total|my cart|my order)|(?:does|will) (?:it|that|this) cost)|kitna hua|kitne ka (?:hai|hua))$/.test(t)) return { kind: "view_cart" };
@@ -251,7 +289,7 @@ const CUISINES: [RegExp, string][] = [
 
 /** Words that say when, who or how to order, but not what. */
 const FILLER = new Set(
-  "order add get give me us i i'm im am want need would like love have some something anything someone nice good tasty yummy great food khana khaana meal lunch dinner supper tonight today now please pls can could you your we my our for the a an of to from in at on and or with that this it is are be do kuch chahiye mujhe mangwa mangao dikhao bhai yaar ka ki ke hai office home party friends family people persons everyone hungry feel feeling craving quick quickly fast urgent asap whatever they recommend recommended best top popular show find suggest suggestion recommend search looking look options option what which any available really very just also actually maybe let's lets try place whole total order's deliver delivered delivery arrives than less more around about near nearby by kar karo do dijiye dedo mangwa mangao khilao mein tak wala wali sa si se hi bhi to toh na please abhi zara thoda order remember note rakhna rakho ok okay then too hmm accha acha phir instead change make budget limit".split(" "),
+  "i'd i'll i've sure hi hello hey namaste mood help each one plate plates plet khani khaani hona bajat does cost costs price prices wanna having order add get give me us i i'm im am want need would like love have some something anything someone nice good tasty yummy great food khana khaana meal lunch dinner supper tonight today now please pls can could you your we my our for the a an of to from in at on and or with that this it is are be do kuch chahiye mujhe mangwa mangao dikhao bhai yaar ka ki ke hai office home party friends family people persons everyone hungry feel feeling craving quick quickly fast urgent asap whatever they recommend recommended best top popular show find suggest suggestion recommend search looking look options option what which any available really very just also actually maybe let's lets try place whole total order's deliver delivered delivery arrives than less more around about near nearby by kar karo do dijiye dedo mangwa mangao khilao mein tak wala wali sa si se hi bhi to toh na please abhi zara thoda order remember note rakhna rakho ok okay then too hmm accha acha phir instead change make budget limit".split(" "),
 );
 
 export type FoodRequest = { subject: string; cuisine?: string; restaurant?: string; browsing: boolean };

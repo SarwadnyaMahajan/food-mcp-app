@@ -20,6 +20,13 @@ export type ErrorCode =
   | "NOT_CANCELLABLE"
   | "PROFILE_MISSING"
   | "VOICE_OFF"
+  /** The operator has paused ordering. */
+  | "ORDERS_PAUSED"
+  /** This token may look but not change anything. */
+  | "READ_ONLY"
+  | "FORBIDDEN"
+  /** Too many people at once. */
+  | "OVERLOADED"
   | "BUSY";
 
 /** An expected failure that is safe to show to the caller. */

@@ -130,6 +130,7 @@ export function Chat({ name }: { name: string }) {
       else if (e.type === "tool") update((t) => ({ ...t, tools: [...(t.tools ?? []), e] }));
       else if (e.type === "options") update((t) => ({ ...t, options: e.dishes }));
       else if (e.type === "choices") update((t) => ({ ...t, choices: e.choices }));
+      else if (e.type === "waiting") update((t) => ({ ...t, place: e.place }));
       else if (e.type === "preview") update((t) => ({ ...t, preview: e }));
       else if (e.type === "cart") setCart(e.cart);
       else if (e.type === "order") {

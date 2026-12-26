@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gt } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
 import { chat, MAX_MESSAGE_LENGTH } from "@/agent/chat";
-import { createBreaker, providersFromEnv } from "@/agent/llm";
+import { providersFromEnv } from "@/agent/llm";
 import { summariseIfLong } from "@/agent/summary";
 import { viewCart } from "@/core/cart";
 import { DomainError } from "@/core/errors";
@@ -12,8 +12,12 @@ import { getDb } from "@/db/client";
 import { conversations, messages } from "@/db/schema";
 import { cleanUpDaily } from "@/server/cleanup";
 import { readJson, respond } from "@/server/http";
+import { createQueue } from "@/server/queue";
 import { createSharedLimiter } from "@/server/rate-limit";
 import { requireCaller } from "@/server/session";
+import { createSharedBreaker } from "@/server/shared-breaker";
+import { isOff } from "@/server/switches";
+import { startTrace } from "@/server/trace";
 import { voiceReady } from "@/voice/elevenlabs";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +30,12 @@ const allowModel = createSharedLimiter("llm-user", 40, DAY_MS);
 const allowModelTotal = createSharedLimiter("llm-total", 400, DAY_MS);
 
 const providers = providersFromEnv();
-const breaker = createBreaker();
+const breaker = createSharedBreaker();
+/**
+ * By our estimate the free AI plans together answer about 40 people a minute, at some four seconds each, so more than four at once
+ * only means errors. Others wait a moment, and code answers when the line is long.
+ */
+const queue = createQueue("ai", { slots: 4, maxWaiting: 8, maxWaitMs: 8_000, leaseMs: 45_000 });
 
 const Body = z.object({
   conversation_id: z.uuid().nullish(),
@@ -59,7 +68,7 @@ export const GET = (req: Request) =>
       }),
     ]);
     const active = order && order.status !== "DELIVERED" && order.status !== "CANCELLED" ? order : null;
-    return { conversation_id: latest?.id ?? null, messages: history, cart, group, order: active, voice: voiceReady() };
+    return { conversation_id: latest?.id ?? null, messages: history, cart, group, order: active, voice: voiceReady() && !(await isOff("voice")) };
   });
 
 /** Streams one JSON event per line. */
@@ -77,12 +86,14 @@ export async function POST(req: Request): Promise<Response> {
     return respond(() => Promise.reject(err));
   }
 
-  const mayUseModel = async () => (await allowModel(caller.userId)) && (await allowModelTotal("all"));
+  const mayUseModel = async () => !(await isOff("ai")) && (await allowModel(caller.userId)) && (await allowModelTotal("all"));
+  const trace = startTrace("genie-message");
   const answered = Promise.withResolvers<string | null>();
   // Runs once the reply has been sent, so nobody waits for it.
   after(async () => {
     const id = await answered.promise;
-    if (id) await summariseIfLong(db, id, { providers, breaker, mayUseModel });
+    if (id) await summariseIfLong(db, id, { providers, breaker, mayUseModel, queue, onUse: (use, io) => trace?.model(use, io, "chat-note") });
+    if (id) await trace?.send();
     await cleanUpDaily(db);
   });
 
@@ -97,7 +108,7 @@ export async function POST(req: Request): Promise<Response> {
       try {
         id = await chat(
           db, caller, { conversationId: body.conversation_id ?? undefined, text: body.text, clientMessageId: body.client_message_id },
-          { providers, breaker, mayUseModel, spoken: body.spoken }, send,
+          { providers, breaker, mayUseModel, queue, spoken: body.spoken, trace }, send,
         );
       } catch (err) {
         send({ type: "error", message: err instanceof DomainError ? err.message : "Something went wrong. Please try again." });

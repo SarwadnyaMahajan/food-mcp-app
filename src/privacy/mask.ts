@@ -41,7 +41,7 @@ export function maskPii(input: string, startCounts: MaskCounts = {}): Masked {
   // Fold look-alike digits and drop invisible characters, so neither can hide a number.
   let text = input
     .normalize("NFKC")
-    .replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u{E0000}-\u{E007F}]/gu, "")
     .replace(/[\u0966-\u096F]/g, (c) => String(c.charCodeAt(0) - 0x0966));
   const originals = new Map<string, string>();
   const counts: MaskCounts = { ...startCounts };

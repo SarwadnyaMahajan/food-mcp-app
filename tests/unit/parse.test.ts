@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkModelText } from "@/agent/genie";
-import { extractLimits, parseCommand, parseFoodRequest, splitDishes } from "@/agent/parse";
+import { agrees, almostAgrees, extractLimits, parseCommand, parseFoodRequest, splitDishes } from "@/agent/parse";
+import { romanise } from "@/agent/hindi";
 import { mergeLimits } from "@/agent/state";
 import { maskPii } from "@/privacy/mask";
 
@@ -8,6 +10,52 @@ describe("yes is strict, because it places orders", () => {
   it.each(["yes", "Yes!", "yes please", "ok", "haan", "haan ji", "place the order", "go ahead", "confirm", "kar do", "order it"])("%s", (t) => expect(parseCommand(t)).toEqual({ kind: "yes" }));
   it.each(["yes but make it two", "yes or no?", "not ok", "is it ok for diabetics", "yesterday", "ok what about dessert", "should I confirm", "yes, remove the dosa", "don't place the order", "I said yes to my boss"])(
     "not a yes: %s", (t) => expect(parseCommand(t)?.kind).not.toBe("yes"));
+});
+
+describe("a yes in someone's own words, right after a bill", () => {
+  it.each([
+    "Yes, please place the order.", "Yes, that works for me. Please place the order.", "Yes, that sounds perfect. Please place the order.", "Yes, I am sure.", "haan, place it", "Haan, bilkul sahi hai. Kar do order!", "Yes, go ahead.", "Yes, that works. Please place the order.",
+    "checkout karo", "Please confirm the order", "ok do it please", "sure, go ahead and place it", "Yeah that's correct, order it", "that works, place it", "haan ji order kar do bhai", "Yes, I want to place the order", "ji haan, mangwa do", "yes please do", "Yes, can you place it?", "Yes, that works perfectly. Please place the order.", "Yes, please go ahead and place the order. I confirm the amount.",
+  ])("accepts %j", (t) => expect(agrees(t)).toBe(true));
+  it.each([
+    "Yes, but make it two", "yes and add a coke", "Yes for 2", "yes, not that one", "haan, do order kar do", "haan do", "great, thanks", "Okay, thank you so much", "perfect", "ok is it good", "Can you confirm the order?", "Can you confirm if the order was placed", "is that all?",
+    "yes but without onion", "ok wait", "yes if it is spicy", "yes, the other one", "place it tomorrow", "place the order for my friend's address", "don't place it", "I would like to order", "order", "yes no", "haan lekin sasta", "yes cancel it", "yes, change the amount", "sure, when will it come", "place two orders", "", "?",
+  ])("does not accept %j", (t) => expect(agrees(t)).toBe(false));
+  it("may name the only dish on the bill, and no other", () => {
+    expect(["Yes, that works. Let's go ahead with just the masala dosa.", "yes the masala dosa please", "ok, place the order for the masala dosa"].map((t) => agrees(t, "Masala Dosa"))).toEqual([true, true, true]);
+    expect(["Yes, go ahead with just the idli", "yes masala dosa and idli", "yes 2 masala dosa", "masala dosa", "yes"].map((t) => agrees(t, "Masala Dosa"))).toEqual([false, false, false, false, false]);
+  });
+  it("reads polite Hindi", () => {
+    for (const t of ["हाँ, बिल्कुल। ऑर्डर प्लेस कर दीजिए।", "हाँ जी, ऑर्डर कर दीजिए", "ठीक है, मंगवा दीजिए"]) expect([t, agrees(romanise(t))]).toEqual([t, true]);
+    for (const t of ["हाँ, लेकिन दो कर दीजिए", "नहीं, रहने दीजिए", "हाँ, दो प्लेट कर दीजिए"]) expect([t, agrees(romanise(t))]).toEqual([t, false]);
+  });
+  it("never mistakes a dish, a number or a restaurant for a yes", () => {
+    const names = (JSON.parse(readFileSync("twiggy_genie_v1/dishes.json", "utf8")) as { name: string }[]).map((d) => d.name);
+    const places = (JSON.parse(readFileSync("twiggy_genie_v1/restaurants.json", "utf8")) as { name: string }[]).map((d) => d.name);
+    for (const n of new Set([...names, ...places, "2", "two", "ek", "option 1"])) expect([n, agrees(`yes ${n}`), agrees(`ok place it ${n}`)]).toEqual([n, false, false]);
+  });
+  it("knows when a yes needs one more question, and when it is a change", () => {
+    expect(["Yes, please place the order. Money is no issue at all.", "yes please place it where is my order", "ok whatever it costs"].map(almostAgrees)).toEqual([false, true, true]);
+    expect(["yes but less spicy", "yes, make it 2", "ok add naan", "great idea", "what is it"].map(almostAgrees)).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("polite requests need no AI", () => {
+  it.each([
+    ["I would like to order one masala dosa, please.", "masala dosa"], ["Sure, I'll have one plate of idli, please.", "idli"], ["I'd like to order 12 plates of chicken biryani for an office lunch.", "chicken biryani"],
+    ["What does chicken biryani cost?", "chicken biryani"], [romanise("मुझे पनीर की एक प्लेट चाहिए, 350 रुपये तक"), "paneer"],
+  ])("%j is about %j", (t, subject) => expect(parseFoodRequest(extractLimits(t).rest).subject).toBe(subject));
+  it("finds both dishes", () => {
+    for (const t of ["I'd like one masala dosa and one idli dish, please.", "I’d like a masala dosa and an idli dish, one of each."]) expect(splitDishes(t)?.map((p) => p.subject)).toEqual(["masala dosa", "idli dish"]);
+  });
+});
+
+describe("cancelling in someone's own words", () => {
+  it.each([
+    "Oh no, my plans just changed suddenly! I need to cancel this order immediately. Can you help me with that?", "Actually, I don't need anything anymore. Can you please cancel the order I just placed?".replace("I don't need", "I need no"), "please cancel it for me", "i want to cancel my order", "mera order cancel kar do please", "cancel everything",
+  ])("understands %j", (t) => expect(parseCommand(t)).toEqual({ kind: "cancel_order" }));
+  it.each(["can I cancel the order later?", "can I cancel the order?", "how do I cancel my order", "don't cancel the order", "what if I cancel it", "is there a fee to cancel the order", "cancel the dosa", "cancel this order and order biryani instead", "why was my order cancelled"])("leaves %j alone", (t) =>
+    expect(parseCommand(t)?.kind).not.toBe("cancel_order"));
 });
 
 describe("commands", () => {

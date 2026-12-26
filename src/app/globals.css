@@ -252,3 +252,4 @@ aside.cart .bar { position: sticky; top: 0; z-index: 1; }
 .audit td { border-bottom: 1px solid var(--line); padding: .5rem 0; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.typing small { align-self: center; margin-inline-start: .35rem; }

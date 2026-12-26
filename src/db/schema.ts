@@ -89,6 +89,8 @@ export const mcpTokens = pgTable(
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** A look-only token can search and track, but not touch the cart or an order. */
+    readOnly: boolean("read_only").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("mcp_tokens_user_idx").on(t.userId)],

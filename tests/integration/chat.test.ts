@@ -3,7 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chat, type ChatDeps } from "@/agent/chat";
 import type { ChatEvent } from "@/agent/genie";
-import { createBreaker } from "@/agent/llm";
+import { createBreaker } from "@/server/breaker";
 import type { ChatState } from "@/agent/state";
 import { viewCart } from "@/core/cart";
 import type { Connection, Db } from "@/db/client";

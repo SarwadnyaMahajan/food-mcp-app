@@ -5,7 +5,8 @@ import { parseArgs } from "node:util";
 import { asc, eq } from "drizzle-orm";
 import { chat } from "@/agent/chat";
 import { INSTRUCTIONS, type ChatEvent } from "@/agent/genie";
-import { createBreaker, providersFromEnv, type ModelUse } from "@/agent/llm";
+import { providersFromEnv, type ModelUse } from "@/agent/llm";
+import { createBreaker } from "@/server/breaker";
 import { viewCart } from "@/core/cart";
 import { authenticate, createEvalUser } from "@/core/tokens";
 import { importCatalogue } from "@/db/catalogue";
@@ -91,6 +92,7 @@ async function main() {
     const breaker = createBreaker();
     let conversationId: string | undefined;
     const onUse = (u: ModelUse) => {
+      if (u.late) return;
       r.modelCalls++;
       if (!u.ok) r.failedCalls++;
       r.inputTokens += u.inputTokens;

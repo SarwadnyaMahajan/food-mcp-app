@@ -8,17 +8,17 @@ import { parseProfile, type Profile } from "./profile";
 const TOKEN = /^twg_[A-Za-z0-9_-]{43}$/;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-async function issueToken(tx: Db | Tx, userId: string): Promise<string> {
+async function issueToken(tx: Db | Tx, userId: string, readOnly = false): Promise<string> {
   const token = `twg_${randomBytes(32).toString("base64url")}`;
-  await tx.insert(mcpTokens).values({ tokenHash: hashToken(token), userId, expiresAt: new Date(Date.now() + EVAL_TOKEN_TTL_DAYS * 86_400_000) });
+  await tx.insert(mcpTokens).values({ tokenHash: hashToken(token), userId, readOnly, expiresAt: new Date(Date.now() + EVAL_TOKEN_TTL_DAYS * 86_400_000) });
   return token;
 }
 
 /** Gives a signed-in user a token for an outside assistant. Any earlier token stops working. */
-export const replaceToken = (db: Db, userId: string): Promise<string> =>
+export const replaceToken = (db: Db, userId: string, readOnly = false): Promise<string> =>
   db.transaction(async (tx) => {
     await revokeTokens(tx, userId);
-    return issueToken(tx, userId);
+    return issueToken(tx, userId, readOnly);
   });
 
 export const revokeTokens = (db: Db | Tx, userId: string) =>
@@ -37,19 +37,19 @@ export async function createEvalUser(db: Db, input: unknown): Promise<{ token: s
   return { token };
 }
 
-export type Caller = { userId: string; profile: Profile };
+export type Caller = { userId: string; profile: Profile; /** Signed in with a look-only token. */ readOnly?: boolean };
 
 /** Returns null for any missing, malformed, expired or revoked token, without saying which. */
 export async function authenticate(db: Db, authorization: string | null): Promise<Caller | null> {
   const token = authorization?.match(/^Bearer +(\S+)$/i)?.[1];
   if (!token || !TOKEN.test(token)) return null;
   const [row] = await db
-    .select({ profile: profiles })
+    .select({ profile: profiles, readOnly: mcpTokens.readOnly })
     .from(mcpTokens)
     .innerJoin(profiles, eq(profiles.userId, mcpTokens.userId))
     .where(and(eq(mcpTokens.tokenHash, hashToken(token)), gt(mcpTokens.expiresAt, new Date()), isNull(mcpTokens.revokedAt)))
     .limit(1);
   if (!row) return null;
   const { userId, diet, allergens, city, budget, lat, lng } = row.profile;
-  return { userId, profile: { diet, allergens, city: city as City, budget, lat, lng } };
+  return { userId, readOnly: row.readOnly, profile: { diet, allergens, city: city as City, budget, lat, lng } };
 }

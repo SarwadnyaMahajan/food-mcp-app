@@ -1,6 +1,7 @@
 import { and, arrayOverlaps, asc, desc, eq, gte, ilike, inArray, lte, not, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { conceptAliases, dishConcepts, dishes, restaurants } from "@/db/schema";
+import { cached } from "./cached";
 import { RIDER_KMH } from "./constants";
 import { EARTH_RADIUS_KM, etaMinutes } from "./eta";
 import { isAllowed, isKnownAllergen } from "./policy";
@@ -55,20 +56,21 @@ const spellings = (words: string[]): string[] => {
   return /[^s]s$/.test(phrase) ? [phrase, phrase.slice(0, -1)] : [phrase];
 };
 
+/** The food dictionary's 146 words. They change only when the catalogue is loaded again. */
+const aliasMap = cached(60_000, async (db) => {
+  const map = new Map<string, string[]>();
+  for (const row of await db.select().from(conceptAliases)) map.set(row.alias, [...(map.get(row.alias) ?? []), row.conceptId]);
+  return map;
+});
+
 /** Turns free text into ontology concepts. The longest phrase wins, so "chicken biryani" is one dish, not two words. */
 export async function parseQuery(db: Db, query: string): Promise<ParsedQuery> {
   const out = emptyQuery();
   const text = query.toLowerCase().slice(0, 200).replace(/non[\s-]?veg(etarian)?/g, "nonveg");
   const tokens = (text.match(/[\p{L}\p{N}'()]+/gu) ?? []).slice(0, 30);
 
-  const phrases = new Set<string>();
-  for (let i = 0; i < tokens.length; i++) for (let n = 1; n <= 4 && i + n <= tokens.length; n++) for (const p of spellings(tokens.slice(i, i + n))) phrases.add(p);
-  if (phrases.size === 0) return out;
-
-  const byAlias = new Map<string, string[]>();
-  for (const row of await db.select().from(conceptAliases).where(inArray(conceptAliases.alias, [...phrases]))) {
-    byAlias.set(row.alias, [...(byAlias.get(row.alias) ?? []), row.conceptId]);
-  }
+  if (!tokens.length) return out;
+  const byAlias = await aliasMap(db);
 
   let negated = false;
   for (let i = 0; i < tokens.length; ) {

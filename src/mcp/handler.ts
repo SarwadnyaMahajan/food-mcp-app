@@ -18,4 +18,4 @@ const mcp = createMcpHandler(
 
 /** The caller must already be authenticated. Genie uses this too, so it gets exactly the same tools and rules. */
 export const serveMcp = (req: Request, caller: Caller): Promise<Response> =>
-  mcp.fetch(req, { authInfo: { token: "redacted", clientId: caller.userId, scopes: [], extra: { caller } } });
+  mcp.fetch(req, { authInfo: { token: "redacted", clientId: caller.userId, scopes: caller.readOnly ? ["look"] : ["look", "order"], extra: { caller } } });

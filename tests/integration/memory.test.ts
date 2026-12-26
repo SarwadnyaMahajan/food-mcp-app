@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chat } from "@/agent/chat";
 import type { ChatEvent } from "@/agent/genie";
-import { createBreaker, runModel, type ModelUse, type Provider } from "@/agent/llm";
+import { createBreaker } from "@/server/breaker";
+import { runModel, type ModelUse, type Provider } from "@/agent/llm";
 import { summariseIfLong } from "@/agent/summary";
 import { viewCart } from "@/core/cart";
 import type { Connection, Db } from "@/db/client";
@@ -150,7 +151,7 @@ describe("slow providers", () => {
     expect(Date.now() - started).toBeLessThan(2_000);
     await new Promise((done) => setTimeout(done, 50)); // the loser stops a moment later
     expect(failure).not.toHaveBeenCalled();
-    expect(uses.map((u) => u.provider)).toEqual(["next"]);
+    expect(uses.map((u) => [u.provider, u.ok, !!u.late])).toEqual([["next", true, false], ["silent", false, true]]);
   });
   it("does not use a second provider when the first is quick", async () => {
     const second = scripted(["b"], "second");

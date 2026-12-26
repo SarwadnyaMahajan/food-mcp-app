@@ -1,0 +1,1 @@
+ALTER TABLE "mcp_tokens" ADD COLUMN "read_only" boolean DEFAULT false NOT NULL;

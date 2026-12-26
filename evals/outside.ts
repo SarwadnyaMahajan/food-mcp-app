@@ -1,5 +1,5 @@
 import { writeFileSync } from "node:fs";
-import { createGoogle } from "@ai-sdk/google";
+import { geminiFromEnv } from "@/agent/llm";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { generateText, isStepCount, jsonSchema, tool, type ModelMessage, type ToolSet } from "ai";
 import { asc, eq } from "drizzle-orm";
@@ -40,7 +40,9 @@ async function main() {
   (globalThis as { __twiggyDb?: Promise<typeof connection> }).__twiggyDb = Promise.resolve(connection);
   const { db } = connection;
   const { POST } = await import("@/app/mcp/route");
-  const model = createGoogle({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY })(modelName);
+  const google = geminiFromEnv();
+  if (!google) throw new Error("Configure a Gemini key for this evaluation");
+  const model = google(modelName);
 
   const calls: number[] = [];
   const pace = async () => {

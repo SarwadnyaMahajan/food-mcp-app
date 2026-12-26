@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { redis } from "./redis";
 
 type Window = { count: number; resetAt: number };
 
@@ -24,24 +25,9 @@ export function createRateLimiter(limit: number, windowMs: number, maxKeys = 10_
 export function createSharedLimiter(name: string, limit: number, windowMs: number) {
   const local = createRateLimiter(limit, windowMs);
   return async (key: string): Promise<boolean> => {
-    const url = process.env.UPSTASH_REDIS_REST_URL;
-    const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-    if (!url || !token) return local(key);
     // Only a hash leaves the server, never an address or user id.
     const id = `rl:${name}:${createHash("sha256").update(key).digest("base64url").slice(0, 22)}:${Math.floor(Date.now() / windowMs)}`;
-    try {
-      const res = await fetch(`${url}/pipeline`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}` },
-        body: JSON.stringify([["INCR", id], ["PEXPIRE", id, windowMs]]),
-        signal: AbortSignal.timeout(800),
-      });
-      const [incr] = (await res.json()) as { result?: number }[];
-      if (!res.ok || typeof incr?.result !== "number") throw new Error(`status ${res.status}`);
-      return incr.result <= limit;
-    } catch (err) {
-      console.error("shared rate limit unavailable:", err instanceof Error ? err.message : "unknown");
-      return local(key);
-    }
+    const count = (await redis([["INCR", id], ["PEXPIRE", id, windowMs]]))?.[0];
+    return typeof count === "number" ? count <= limit : local(key);
   };
 }
