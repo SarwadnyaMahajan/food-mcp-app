@@ -2,7 +2,7 @@
 
 Food ordering that works in our own chat and in any MCP assistant. The AI suggests; code decides.
 
-Live: https://food-mcp-app.vercel.app
+Live: https://food-mcp-app.vercel.app · Docs: https://food-mcp-app.vercel.app/docs
 
 **Try it in a minute**
 
@@ -10,7 +10,7 @@ Live: https://food-mcp-app.vercel.app
 2. Type "something spicy under 300", then "make it two", then "yes".
 3. Tap the microphone and say it in Hindi, English or a mix.
 4. Open the cart, press **Order with friends** and open the link in a private window to add a dish as a friend.
-5. Open [Attack Lab](https://food-mcp-app.vercel.app/attack-lab) and press the button. It attacks our own server while you watch.
+5. Open [Attack Lab](https://food-mcp-app.vercel.app/docs/attack-lab) and press the button. It attacks our own server while you watch.
 
 For a test login, sign up with any made-up email. We do not verify addresses, and each account has its own cart and orders.
 
@@ -347,6 +347,8 @@ The app tells people the same in plain words at `/privacy`.
 - This works by pattern, so a person's name or a loosely written address can still get through. Gemini's free plan may use what it receives to improve Google's products.
 
 ## Connect an MCP client
+
+Steps for Claude, Claude Code, Cursor, VS Code, Antigravity, Codex and MCP Inspector, with every URL and setting, are in the [docs](https://food-mcp-app.vercel.app/docs/connect). In short:
 
 The endpoint is `https://food-mcp-app.vercel.app/mcp` (Streamable HTTP).
 

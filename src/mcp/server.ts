@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
-import type { z } from "zod";
+import { z } from "zod";
 import { listAddresses } from "@/core/addresses";
 import { addToCart, getMenu, viewCart } from "@/core/cart";
 import { describeOffers } from "@/core/checkout";
@@ -126,6 +126,17 @@ const failure = (error: Record<string, unknown>) => ({
 });
 
 /** Runs one tool, records the decision, and never lets an internal error reach the caller. */
+/** What the docs page shows about each tool. The same words and limits that assistants get. */
+export function toolDocs() {
+  type Field = { type?: string; description?: string; enum?: unknown[]; anyOf?: Field[] };
+  const kind = (f: Field): string => (f.enum ? f.enum.join(" | ") : f.anyOf ? [...new Set(f.anyOf.map(kind))].join(" | ") : f.type === "array" ? "list" : f.type === "boolean" ? "yes or no" : f.type === "string" ? "text" : f.type === "integer" ? "whole number" : f.type ?? "text");
+  return (Object.keys(TOOLS) as ToolName[]).map((name) => {
+    const schema = z.toJSONSchema(inputs[name], { io: "input" }) as { properties?: Record<string, Field>; required?: string[] };
+    const { title, description, readOnly } = TOOLS[name];
+    return { name, title, description, readOnly, inputs: Object.entries(schema.properties ?? {}).map(([field, f]) => ({ name: field, type: kind(f), about: f.description ?? "", required: schema.required?.includes(field) ?? false })) };
+  });
+}
+
 async function runTool<T extends ToolName>(name: T, db: Db, caller: Caller, input: z.output<(typeof inputs)[T]>) {
   const requestId = randomUUID();
   const started = performance.now();

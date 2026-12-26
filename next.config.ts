@@ -9,6 +9,10 @@ const csp = [
 const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  // The Attack Lab moved into the docs. Old links still work.
+  async redirects() {
+    return [{ source: "/attack-lab", destination: "/docs/attack-lab", permanent: true }];
+  },
   async headers() {
     return [
       {

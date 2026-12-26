@@ -1,6 +1,6 @@
 # Threat model
 
-What someone might try, what stops it, and the test that proves it. The attacks marked "Lab" also run live on the [Attack Lab](https://food-mcp-app.vercel.app/attack-lab) page and with `npm run attack`.
+What someone might try, what stops it, and the test that proves it. The attacks marked "Lab" also run live on the [Attack Lab](https://food-mcp-app.vercel.app/docs/attack-lab) page and with `npm run attack`.
 
 | Attack | Defence | Proof |
 |---|---|---|

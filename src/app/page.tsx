@@ -1,6 +1,5 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { ATTACKS } from "@/attacks/attacks";
 import { getAuth, googleOn } from "@/server/auth";
 import { loadProfile } from "@/server/session";
 import { mailOn } from "@/server/mail";
@@ -23,7 +22,7 @@ export default async function Home() {
           <p>Tell Genie what you feel like eating, in English or Hinglish. It finds dishes that suit your diet and allergies, shows you the bill, and orders <Mark type="underline">only after you say yes</Mark>.</p>
           <a className="btn main start" href="#start">Get started</a>
           <Sample />
-          <div className="more"><Film /><Link href="/attack-lab">Watch it hold off {ATTACKS.length} attacks</Link></div>
+          <div className="more"><Film /><Link href="/docs">Docs</Link><Link href="/docs/connect">Connect Claude or Cursor</Link></div>
         </section>
         <main className="door" id="start"><AuthForm mail={mailOn()} google={googleOn()} /></main>
       </div>

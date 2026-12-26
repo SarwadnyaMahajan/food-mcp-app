@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { api } from "./api";
 
@@ -17,6 +18,7 @@ export function TokenBox({ endpoint }: { endpoint: string }) {
       <h2>Order from Claude or Cursor</h2>
       <p>In your assistant, add a custom connector with this address and sign in when it asks. The same safety rules apply.</p>
       <code className="token">{endpoint}</code>
+      <p><Link href="/docs/connect">Steps for each app</Link></p>
       <h3>Or copy a token</h3>
       <p className="muted">For tools that cannot sign in.</p>
       <fieldset className="scope">

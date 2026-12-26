@@ -18,7 +18,7 @@ Start with these two. `/api/health` says the app is running. `/api/ready` says t
 | Logs with `"source":"redis"` | Upstash console | Nothing urgent: each server counts for itself |
 | "Your connection is slow. Still trying." | Does it happen on another network too? | Usually the visitor's network dropped a connection without telling the browser. The page tries again by itself, which can take about 20 seconds. If many people report it, check Vercel's status page |
 | Everyone was signed out | `BETTER_AUTH_SECRET` or `DATABASE_URL` changed | Expected once after a change |
-| A bad release | `npm run attack` and the audit table on `/attack-lab` | Vercel, Deployments, previous one, Promote. Database changes only ever add, so older code still runs |
+| A bad release | `npm run attack` and the audit table on `/docs/attack-lab` | Vercel, Deployments, previous one, Promote. Database changes only ever add, so older code still runs |
 | The audit shows a number above zero | Read `src/audit/audit.ts` for the exact rule | Treat as serious. Roll back first, then find the order |
 
 ## Clean-up

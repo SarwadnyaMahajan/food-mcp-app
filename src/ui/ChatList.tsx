@@ -24,7 +24,7 @@ export function ChatList({ chats, current, busy, onOpen, onNew }: { chats: ChatS
           </li>
         ))}
       </ul> : <p className="muted none">Your chats will show up here.</p>}
-      <footer><Link href="/profile">Profile</Link><Link href="/attack-lab">Attack Lab</Link><SignOut /></footer>
+      <footer><Link href="/profile">Profile</Link><Link href="/docs">Docs</Link><SignOut /></footer>
     </nav>
   );
 }
