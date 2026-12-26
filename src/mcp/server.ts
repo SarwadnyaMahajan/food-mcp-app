@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { z } from "zod";
+import { listAddresses } from "@/core/addresses";
 import { addToCart, getMenu, viewCart } from "@/core/cart";
+import { describeOffers } from "@/core/checkout";
 import { DomainError } from "@/core/errors";
+import { recentOrders } from "@/core/history";
 import { cancelOrder, placeOrder, previewOrder, trackOrder } from "@/core/orders";
 import { searchRestaurants } from "@/core/search";
 import { loadTastes } from "@/core/tastes";
@@ -58,13 +61,16 @@ const TOOLS: { [T in ToolName]: Spec<T> } = {
     title: "View the cart",
     description: "Shows the current cart, total and delivery estimate.",
     readOnly: true,
-    run: (db, caller) => viewCart(db, caller),
+    run: async (db, caller) => {
+      const [cart, saved] = await Promise.all([viewCart(db, caller), listAddresses(db, caller.userId)]);
+      return { ...cart, saved_addresses: saved.map((a) => a.label), offers: describeOffers(cart.total) };
+    },
   },
   preview_order: {
     title: "Preview the order",
-    description: "Checks the cart again and returns the final items, total, address and a confirmation_id that lasts 10 minutes. Can also set the address and a note for the kitchen. Does not order anything. Show it to the user and ask for a yes.",
+    description: "Checks the cart again and returns the final items, total, address and a confirmation_id that lasts 10 minutes. Can also set the address, a note for the kitchen, the payment and an offer. Does not order anything. Show it to the user and ask for a yes.",
     readOnly: false,
-    run: (db, caller, i) => previewOrder(db, caller, { maxTotal: i.max_total, deliverTo: i.deliver_to, noteToChef: i.note_to_chef }),
+    run: (db, caller, i) => previewOrder(db, caller, { maxTotal: i.max_total, deliverTo: i.deliver_to, noteToChef: i.note_to_chef, payment: i.payment, offerCode: i.offer_code }),
   },
   place_order: {
     title: "Place the order",
@@ -75,9 +81,12 @@ const TOOLS: { [T in ToolName]: Spec<T> } = {
   },
   track_order: {
     title: "Track an order",
-    description: "Shows an order's status and history. Uses the latest order if no id is given.",
+    description: "Shows an order's status and history, and the user's recent orders. Uses the latest order if no id is given.",
     readOnly: true,
-    run: (db, caller, i) => trackOrder(db, caller, i.order_id),
+    run: async (db, caller, i) => {
+      const order = await trackOrder(db, caller, i.order_id);
+      return { ...order, recent_orders: await recentOrders(db, caller.userId, order.order_id) };
+    },
   },
   cancel_order: {
     title: "Cancel an order",

@@ -1,3 +1,4 @@
+import { OFFERS, type Payment } from "@/core/checkout";
 import { MAX_QUANTITY } from "@/core/constants";
 import { isKnownAllergen } from "@/core/policy";
 import type { HistoryQuestion, Period } from "@/core/history";
@@ -32,6 +33,9 @@ export type Command =
   | { kind: "note"; text?: string }
   /** Where the food goes. `to` is a name they gave, and `add` means a new address. */
   | { kind: "address"; to?: string; add?: boolean }
+  | { kind: "pay"; by?: Payment }
+  /** Without a code, they ask what there is. An empty code takes the offer away. */
+  | { kind: "offer"; code?: string }
   | { kind: "remove"; target?: string } | { kind: "swap"; target?: string; by: "less_spicy" | "spicier" | "cheaper" | "faster" };
 
 const YES = /^(yes|yess+|y|yeah|yep|yup|ok|okay|sure|confirm(ed)?|correct|go ahead|do it|(yes |ok |okay )?(please )?(place|confirm) (it|the order|my order|this order|order)|order it|haan?( ?ji)?|ji haan?|theek hai|thik hai|kar do|order kar do|mangwa do)( please| bhai| do it| go ahead)?$/;
@@ -117,6 +121,15 @@ const TO_ADDRESS = [
 function parseDelivery(raw: string): Command | null {
   const said = raw.trim().replace(/[!?.]+$/, "");
   const t = tidy(said);
+  const code = OFFERS.find((o) => t.includes(o.code.toLowerCase()))?.code;
+  if (/^(?:please )?(?:remove|delete|cancel|without|no) (?:the |my |any )?(?:offer|coupon|discount|promo)(?: code)?$/.test(t) || (code && /^(?:remove|cancel) /.test(t))) return { kind: "offer", code: "" };
+  if (code && t.split(" ").length <= 6) return { kind: "offer", code };
+  const wrong = t.match(/^(?:please )?(?:apply|use|add) (?:the |my )?(?:offer|coupon|promo)(?: code)? ([a-z0-9]{3,20})$|^(?:please )?(?:apply|use) ([a-z]{3,}\d+)$/);
+  if (wrong) return { kind: "offer", code: (wrong[1] ?? wrong[2])!.toUpperCase() };
+  if (/^(?:(?:are there|do you have|show me|show|is there|got|koi|have you got|what|which|apply|use|add) )?(?:me )?(?:any |the |an? |some )?(?:offers?|coupons?|discounts?|promo codes?)(?: code)?(?: (?:hai|hai kya|do you have|are there|available|today|dikhao|lagao|batao|please))*$/.test(t)) return { kind: "offer" };
+  if (/^(?:(?:i(?:'ll| will| want to)?|let me|can i|please) )?(?:pay (?:by|with|using|via|through) (?:upi|gpay|google pay|phonepe|paytm|qr)|(?:upi|gpay|phonepe|paytm)(?: (?:se|karunga|karungi|pay|payment|karna|karo|hai|please)){0,3})$/.test(t)) return { kind: "pay", by: "upi_demo" };
+  if (/^(?:(?:i(?:'ll| will| want to)?|let me|can i|please) )?(?:pay (?:by|with|in|using) cash|cash on delivery|cod|cash(?: (?:dunga|dungi|denge|payment|please|se))?)$/.test(t)) return { kind: "pay", by: "cash" };
+  if (/^(?:(?:how (?:can|do) i pay|payment (?:options?|methods?)|(?:change|choose) (?:the |my )?payment(?: method)?|kaise pay kar(?:un|na hai|u)))$/.test(t)) return { kind: "pay" };
   if (NO_NOTE.test(t)) return { kind: "note", text: "" };
   if (NOTE_WANTED.test(t)) return { kind: "note" };
   for (const re of NOTES) {

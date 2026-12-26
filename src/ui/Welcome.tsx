@@ -9,7 +9,7 @@ const Said = ({ by, children }: { by: "user" | "assistant"; children: ReactNode 
 const SAMPLE = { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500, address: "MG Road", address_label: "Home" };
 
 /** The first chat with a new person. Genie asks once what is safe and where to deliver, and the profile keeps the answers. */
-export function Welcome({ name }: { name: string }) {
+export function Welcome({ name, next = "/" }: { name: string; next?: string }) {
   const [diet, setDiet] = useState("");
   const [allergies, setAllergies] = useState<string[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -24,7 +24,7 @@ export function Welcome({ name }: { name: string }) {
     try {
       // Saving the same profile twice changes nothing.
       await api("/api/profile", "PUT", profile, { retry: true });
-      window.location.assign("/");
+      window.location.assign(next);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

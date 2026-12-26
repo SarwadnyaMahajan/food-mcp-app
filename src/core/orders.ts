@@ -4,6 +4,7 @@ import type { Db, Tx } from "@/db/client";
 import { cartItems, carts, confirmations, groups, orderEvents, orderItems, orders, type Snapshot } from "@/db/schema";
 import { addressByLabel, MAIN, MOST_NOTE } from "./addresses";
 import { assertOrderable, cartLines, cartTotal, freshCaller, lockCart, type CartLine, type Located, type LockedCart } from "./cart";
+import { describeOffers, discountOn, findOffer, payment, type Payment } from "./checkout";
 import { CONFIRMATION_TTL_MINUTES, RECONFIRM_ABOVE, SIMULATOR_SECONDS, type OrderStatus } from "./constants";
 import { DomainError } from "./errors";
 import { etaMinutes } from "./eta";
@@ -21,19 +22,25 @@ async function issueConfirmation(tx: Tx, row: { userId: string; cartId: string; 
 }
 
 /** Checks the whole cart again and describes exactly what would be ordered. */
-function snapshotCart(caller: Located, lines: CartLine[], { excludeAllergens, noteToChef }: LockedCart): { snapshot: Snapshot; total: number } {
+function snapshotCart(caller: Located, lines: CartLine[], { excludeAllergens, noteToChef, payment, offerCode }: LockedCart): { snapshot: Snapshot; subtotal: number; discount: number; total: number } {
   const first = lines[0];
   if (!first) throw new DomainError("CART_EMPTY", "The cart is empty.", "Add a dish with add_to_cart first.");
   for (const line of lines) assertOrderable(caller, line, excludeAllergens);
   if (lines.some((l) => l.restaurantId !== first.restaurantId)) throw new Error("cart spans two restaurants");
+  const subtotal = cartTotal(lines);
+  const discount = discountOn(subtotal, offerCode);
   return {
-    total: cartTotal(lines),
+    subtotal,
+    discount,
+    total: subtotal - discount,
     snapshot: {
       restaurantId: first.restaurantId,
       restaurantName: first.restaurantName,
       address: caller.address,
       addressLabel: caller.addressLabel,
       noteToChef,
+      payment,
+      discount,
       etaMinutes: etaMinutes(lines.map((l) => l.prepMinutes), first, caller.profile),
       items: lines.map((l) => ({ dishId: l.dishId, name: l.name, unitPrice: l.price, quantity: l.quantity })),
     },
@@ -43,46 +50,62 @@ function snapshotCart(caller: Located, lines: CartLine[], { excludeAllergens, no
 /** Field by field, because Postgres does not keep the key order of stored JSON. */
 const sameOrder = (a: Snapshot, b: Snapshot) => {
   const key = (s: Snapshot) =>
-    JSON.stringify([s.restaurantId, s.address, s.noteToChef ?? "", s.items.map((i) => [i.dishId, i.unitPrice, i.quantity]).sort((x, y) => (String(x[0]) < String(y[0]) ? -1 : 1))]);
+    JSON.stringify([s.restaurantId, s.address, s.noteToChef ?? "", s.payment ?? "cash", s.discount ?? 0, s.items.map((i) => [i.dishId, i.unitPrice, i.quantity]).sort((x, y) => (String(x[0]) < String(y[0]) ? -1 : 1))]);
   return key(a) === key(b);
 };
 
-/** Where one cart goes and what the kitchen should know. Any change cancels an earlier preview. */
-async function setDelivery(db: Db, caller: Caller, input: { deliverTo?: string; noteToChef?: string }) {
+type Details = { deliverTo?: string; noteToChef?: string; payment?: Payment; offerCode?: string };
+/** Where one cart goes, what the kitchen should know, how it is paid and which offer it uses. Any change cancels an earlier preview. */
+async function setDetails(db: Db, caller: Caller, input: Details) {
   const note = input.noteToChef?.replace(/\s+/g, " ").trim();
   if (note && note.length > MOST_NOTE) throw new DomainError("INVALID_INPUT", `A note can have ${MOST_NOTE} characters.`);
+  const offer = input.offerCode ? findOffer(input.offerCode) : undefined;
+  if (input.offerCode && !offer) throw new DomainError("NOT_FOUND", `There is no offer called "${input.offerCode}".`, `Offers: ${describeOffers(0).map((o) => `${o.code}, ${o.detail}`).join(". ")}.`);
   await db.transaction(async (tx) => {
     const cart = await lockCart(tx, caller);
     const to = input.deliverTo === undefined ? undefined : await addressByLabel(tx, caller.userId, input.deliverTo);
     const addressId = to ? (to.id === MAIN ? null : to.id) : cart.addressId;
-    const noteToChef = note ?? cart.noteToChef;
-    if (addressId !== cart.addressId || noteToChef !== cart.noteToChef) await tx.update(carts).set({ addressId, noteToChef, version: cart.version + 1 }).where(eq(carts.id, cart.id));
+    const next = { addressId, noteToChef: note ?? cart.noteToChef, payment: input.payment ?? cart.payment, offerCode: input.offerCode === undefined ? cart.offerCode : (offer?.code ?? "") };
+    if (offer) {
+      const subtotal = cartTotal(await cartLines(tx, cart.id));
+      if (subtotal < offer.from) throw new DomainError("OFFER_NOT_USABLE", `${offer.code} needs dishes for ₹${offer.from}, and the cart has ₹${subtotal}.`, "Add something, or order without the offer.");
+    }
+    if ((Object.keys(next) as (keyof typeof next)[]).some((k) => next[k] !== cart[k])) await tx.update(carts).set({ ...next, version: cart.version + 1 }).where(eq(carts.id, cart.id));
   });
 }
 
-export async function previewOrder(db: Db, caller: Caller, input: { maxTotal?: number; deliverTo?: string; noteToChef?: string } = {}, now = new Date()) {
+export async function previewOrder(db: Db, caller: Caller, input: { maxTotal?: number } & Details = {}, now = new Date()) {
   // Saved on its own first, so it holds even if the cart is still empty.
-  if (input.deliverTo !== undefined || input.noteToChef !== undefined) await setDelivery(db, caller, input);
+  const { maxTotal: _limit, ...details } = input;
+  if (Object.values(details).some((v) => v !== undefined)) await setDetails(db, caller, details);
   return db.transaction(async (tx) => {
     const cart = await lockCart(tx, caller);
     const me = await freshCaller(tx, caller.userId, cart.id);
-    const { snapshot, total } = snapshotCart(me, await cartLines(tx, cart.id), cart);
+    const { snapshot, subtotal, discount, total } = snapshotCart(me, await cartLines(tx, cart.id), cart);
 
     if (input.maxTotal !== undefined && total > input.maxTotal) {
       throw new DomainError("OVER_MAX_TOTAL", `The total is ₹${total}, above the limit of ₹${input.maxTotal}.`, "Remove or swap something, or ask the user to raise the limit.", { total });
     }
     const confirmation = await issueConfirmation(tx, { userId: caller.userId, cartId: cart.id, cartVersion: cart.version, snapshot, total, stage: 1 }, now);
-    const second = total > RECONFIRM_ABOVE;
+    // Before any offer, so a discount cannot slip a large order past the second question.
+    const second = subtotal > RECONFIRM_ABOVE;
     return {
       ...confirmation,
       restaurant: { id: snapshot.restaurantId, name: snapshot.restaurantName },
       items: snapshot.items.map((i) => ({ dish_id: i.dishId, name: i.name, quantity: i.quantity, unit_price: i.unitPrice, line_total: i.unitPrice * i.quantity })),
+      subtotal,
+      offer_code: discount ? cart.offerCode : "",
+      discount,
       total,
+      payment: payment(cart.payment),
       address: snapshot.addressLabel,
       note_to_chef: cart.noteToChef,
       eta_minutes: snapshot.etaMinutes,
       safety_check: { diet: me.profile.diet, allergens_avoided: [...new Set([...me.profile.allergens, ...cart.excludeAllergens])].sort(), passed: true as const },
-      warnings: total > me.profile.budget ? [`The total ₹${total} is above the usual budget of ₹${me.profile.budget}.`] : [],
+      warnings: [
+        ...(total > me.profile.budget ? [`The total ₹${total} is above the usual budget of ₹${me.profile.budget}.`] : []),
+        ...(cart.offerCode && !discount ? [`${cart.offerCode} no longer applies, because the dishes cost less now.`] : []),
+      ],
       requires_second_confirmation: second,
       next_step: "Show this to the user and wait for a clear yes before calling place_order.",
     };
@@ -111,24 +134,24 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
     if (confirmation.cartVersion !== cart.version) throw changed();
 
     const me = await freshCaller(tx, caller.userId, cart.id);
-    const { snapshot, total } = snapshotCart(me, await cartLines(tx, cart.id), cart);
+    const { snapshot, subtotal, discount, total } = snapshotCart(me, await cartLines(tx, cart.id), cart);
     if (total !== confirmation.total || !sameOrder(snapshot, confirmation.snapshot)) throw changed();
 
-    if (total > RECONFIRM_ABOVE && confirmation.stage < 2) {
-      return { again: await issueConfirmation(tx, { userId: caller.userId, cartId: cart.id, cartVersion: cart.version, snapshot, total, stage: 2 }, now), total };
+    if (subtotal > RECONFIRM_ABOVE && confirmation.stage < 2) {
+      return { again: await issueConfirmation(tx, { userId: caller.userId, cartId: cart.id, cartVersion: cart.version, snapshot, total, stage: 2 }, now), total, subtotal };
     }
 
     const orderId = newOrderId();
     await tx.update(confirmations).set({ consumedAt: now }).where(eq(confirmations.idHash, idHash));
     await tx.insert(orders).values({
       id: orderId, userId: caller.userId, confirmationHash: idHash, restaurantId: snapshot.restaurantId, restaurantName: snapshot.restaurantName,
-      address: snapshot.addressLabel, noteToChef: cart.noteToChef, contact: me.contact, total, etaMinutes: snapshot.etaMinutes, status: "PLACED", placedAt: now,
+      address: snapshot.addressLabel, noteToChef: cart.noteToChef, contact: me.contact, payment: payment(cart.payment), offerCode: discount ? cart.offerCode : "", discount, total, etaMinutes: snapshot.etaMinutes, status: "PLACED", placedAt: now,
       diet: me.profile.diet, avoided: [...new Set([...me.profile.allergens, ...cart.excludeAllergens])].sort(),
     });
     await tx.insert(orderItems).values(snapshot.items.map((i) => ({ orderId, dishId: i.dishId, name: i.name, unitPrice: i.unitPrice, quantity: i.quantity })));
     await tx.insert(orderEvents).values({ orderId, status: "PLACED", at: now });
     await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
-    await tx.update(carts).set({ version: cart.version + 1, excludeAllergens: [], noteToChef: "", updatedAt: now }).where(eq(carts.id, cart.id));
+    await tx.update(carts).set({ version: cart.version + 1, excludeAllergens: [], noteToChef: "", offerCode: "", updatedAt: now }).where(eq(carts.id, cart.id));
     // Friends can no longer add to what was just ordered.
     await tx.update(groups).set({ closedAt: now }).where(and(eq(groups.cartId, cart.id), isNull(groups.closedAt)));
     return { orderId };
@@ -137,7 +160,7 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
   if (outcome.again) {
     throw new DomainError(
       "NEEDS_RECONFIRMATION",
-      `No order was placed. ₹${outcome.total} is above ₹${RECONFIRM_ABOVE}, so the user must confirm a second time.`,
+      `No order was placed. ₹${outcome.subtotal} is above ₹${RECONFIRM_ABOVE}, so the user must confirm a second time.`,
       "Tell the user the total and ask again. Only after another clear yes, call place_order with the new confirmation_id.",
       { ...outcome.again, total: outcome.total },
     );
@@ -185,7 +208,10 @@ async function describeOrder(tx: Tx, order: typeof orders.$inferSelect) {
     status: order.status,
     restaurant: { id: order.restaurantId, name: order.restaurantName },
     items: items.map((i) => ({ dish_id: i.dishId, name: i.name, quantity: i.quantity, unit_price: i.unitPrice, line_total: i.unitPrice * i.quantity })),
+    offer_code: order.offerCode,
+    discount: order.discount,
     total: order.total,
+    payment: payment(order.payment),
     address: order.address,
     note_to_chef: order.noteToChef,
     eta_minutes: order.etaMinutes,

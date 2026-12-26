@@ -66,7 +66,7 @@ export async function getMenu(db: Db, caller: Caller, restaurantId: string) {
   };
 }
 
-export type LockedCart = { id: string; version: number; excludeAllergens: string[]; addressId: string | null; noteToChef: string };
+export type LockedCart = { id: string; version: number; excludeAllergens: string[]; addressId: string | null; noteToChef: string; payment: string; offerCode: string };
 export const cartIdOf = (caller: Caller) => caller.chatId ?? caller.userId;
 /** The user is checked as well as the id, so a wrong id can never open someone else's cart. */
 const cartOf = (caller: Caller) => and(eq(carts.id, cartIdOf(caller)), eq(carts.userId, caller.userId));
@@ -74,7 +74,7 @@ const cartOf = (caller: Caller) => and(eq(carts.id, cartIdOf(caller)), eq(carts.
 /** Locks this chat's cart until the transaction ends, so changes and orders cannot interleave. */
 export async function lockCart(tx: Tx, caller: Caller): Promise<LockedCart> {
   await tx.insert(carts).values({ id: cartIdOf(caller), userId: caller.userId, chatId: caller.chatId }).onConflictDoNothing();
-  const [cart] = await tx.select({ id: carts.id, version: carts.version, excludeAllergens: carts.excludeAllergens, addressId: carts.addressId, noteToChef: carts.noteToChef }).from(carts).where(cartOf(caller)).for("update");
+  const [cart] = await tx.select({ id: carts.id, version: carts.version, excludeAllergens: carts.excludeAllergens, addressId: carts.addressId, noteToChef: carts.noteToChef, payment: carts.payment, offerCode: carts.offerCode }).from(carts).where(cartOf(caller)).for("update");
   if (!cart) throw new Error("cart row missing after insert");
   return cart;
 }

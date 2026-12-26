@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   person([Person]) --> web[Web app and Genie chat]
-  outside([Claude, Cursor, any MCP app]) -->|bearer token| mcp
+  outside([Claude, Cursor, any MCP app]) -->|sign-in or token| mcp
   person -->|speech| voice[ElevenLabs, speech to text] --> web
   web --> mask[Hide personal details]
   mask --> router{Code understands it?}
@@ -91,6 +91,8 @@ A host shares a random link that works for 3 hours or until they order. A friend
 erDiagram
   users ||--|| profiles : has
   users ||--o{ mcp_tokens : "signs in with"
+  users ||--o{ oauth_refresh : "stays connected with"
+  oauth_clients ||--o{ oauth_refresh : "is connected by"
   users ||--o{ chat_carts : owns
   users ||--o{ addresses : saves
   addresses |o--o{ chat_carts : "is chosen for"

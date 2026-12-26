@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Db, Tx } from "@/db/client";
-import { mcpTokens, profiles, users } from "@/db/schema";
+import { mcpTokens, oauthRefresh, profiles, users } from "@/db/schema";
 import { atChosenAddress } from "./addresses";
 import { EVAL_TOKEN_TTL_DAYS, type City } from "./constants";
 import { parseProfile, type Profile } from "./profile";
@@ -9,21 +9,24 @@ import { parseProfile, type Profile } from "./profile";
 const TOKEN = /^twg_[A-Za-z0-9_-]{43}$/;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-async function issueToken(tx: Db | Tx, userId: string, readOnly = false): Promise<string> {
+export async function issueToken(tx: Db | Tx, userId: string, readOnly = false, app?: { ms: number; family: string }): Promise<string> {
   const token = `twg_${randomBytes(32).toString("base64url")}`;
-  await tx.insert(mcpTokens).values({ tokenHash: hashToken(token), userId, readOnly, expiresAt: new Date(Date.now() + EVAL_TOKEN_TTL_DAYS * 86_400_000) });
+  await tx.insert(mcpTokens).values({ tokenHash: hashToken(token), userId, readOnly, family: app?.family, expiresAt: new Date(Date.now() + (app?.ms ?? EVAL_TOKEN_TTL_DAYS * 86_400_000)) });
   return token;
 }
 
-/** Gives a signed-in user a token for an outside assistant. Any earlier token stops working. */
+/** Gives a signed-in user a token to copy. An earlier copied token stops working. Apps that signed in stay connected. */
 export const replaceToken = (db: Db, userId: string, readOnly = false): Promise<string> =>
   db.transaction(async (tx) => {
-    await revokeTokens(tx, userId);
+    await tx.update(mcpTokens).set({ revokedAt: new Date() }).where(and(eq(mcpTokens.userId, userId), isNull(mcpTokens.family), isNull(mcpTokens.revokedAt)));
     return issueToken(tx, userId, readOnly);
   });
 
-export const revokeTokens = (db: Db | Tx, userId: string) =>
-  db.update(mcpTokens).set({ revokedAt: new Date() }).where(and(eq(mcpTokens.userId, userId), isNull(mcpTokens.revokedAt)));
+/** Ends every token and every connected app. */
+export async function revokeTokens(db: Db | Tx, userId: string): Promise<void> {
+  await db.delete(oauthRefresh).where(eq(oauthRefresh.userId, userId));
+  await db.update(mcpTokens).set({ revokedAt: new Date() }).where(and(eq(mcpTokens.userId, userId), isNull(mcpTokens.revokedAt)));
+}
 
 /** Creates a fresh, isolated user for automated tests. The raw token is returned once and never stored. */
 export async function createEvalUser(db: Db, input: unknown): Promise<{ token: string }> {

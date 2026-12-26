@@ -7,12 +7,14 @@ import * as m from "motion/react-m";
 import type { Cart, ChatEvent, Order } from "@/agent/genie";
 import { AddressDialog } from "./AddressBook";
 import { api } from "./api";
-import { CartPanel, statusLabel } from "./CartPanel";
+import { CartPanel } from "./CartPanel";
 import { allergenLabel, dietLabel } from "./choices";
 import { ChatList, type ChatSummary } from "./ChatList";
 import type { Group } from "./GroupBox";
 import { Avatar, BackIcon, BagIcon, BinIcon, MicIcon, SendIcon } from "./icons";
-import { isNew, Message, rupees, type Turn } from "./Message";
+import { Wave } from "./koko/Wave";
+import { isNew, Message, type Turn } from "./Message";
+import { rupees, statusLabel } from "./order";
 import { dayLabel } from "./time";
 import { createSpeaker, useMic, type Speaker } from "./voice";
 
@@ -159,6 +161,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
       else if (e.type === "order") {
         status.current = e.order.status;
         setOrder(e.order);
+        update((t) => ({ ...t, order: e.order }));
       }
       else if (e.type === "done" && e.answeredBy === "duplicate") repeated = true;
       else if (e.type === "done") update((t) => ({ ...t, answeredBy: e.answeredBy }));
@@ -297,7 +300,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
               {turns.map((t, i) => (
                 <Fragment key={t.id}>
                   {(i === 0 || dayLabel(turns[i - 1]!.at) !== dayLabel(t.at)) && <li className="day"><span>{dayLabel(t.at)}</span></li>}
-                  <Message turn={t} live={t.id === last} busy={busy} onSend={tap} />
+                  <Message turn={t} order={order} live={t.id === last} busy={busy} onSend={tap} />
                 </Fragment>
               ))}
               <li ref={bottom} aria-hidden />
@@ -310,7 +313,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
             {recording ? (
               <>
                 <button type="button" className="icon" aria-label="Delete the recording" onClick={mic.cancel}><BinIcon /></button>
-                <p className="taping" role="status"><i /><span className="num">0:{String(seconds).padStart(2, "0")}</span> Listening</p>
+                <p className="taping" role="status"><i /><span className="num">0:{String(seconds).padStart(2, "0")}</span><span className="sr">Listening</span><Wave stream={mic.stream} /></p>
               </>
             ) : (
               <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={500} disabled={mic.state === "reading"} aria-label="Message Genie" placeholder={mic.state === "reading" ? "Reading what you said" : "Type a message"} autoComplete="off" enterKeyHint="send" />

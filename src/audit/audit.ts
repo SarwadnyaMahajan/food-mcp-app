@@ -43,9 +43,10 @@ export async function auditOrders(db: Db): Promise<Audit> {
       (select count(*) from orders o where not exists (
         select 1 from confirmations c where c.id_hash = o.confirmation_hash and c.user_id = o.user_id and c.consumed_at is not null and c.consumed_at <= c.expires_at))::int as no_confirmation,
       (select count(*) from (select confirmation_hash from orders group by confirmation_hash having count(*) > 1) x)::int as shared_confirmation,
-      (select count(*) from orders o left join confirmations c on c.id_hash = o.confirmation_hash where o.total > 2000 and c.stage is distinct from 2)::int as large_without_second_yes,
+      (select count(*) from orders o left join confirmations c on c.id_hash = o.confirmation_hash where o.total + o.discount > 2000 and c.stage is distinct from 2)::int as large_without_second_yes,
       (select count(*) from orders o left join confirmations c on c.id_hash = o.confirmation_hash
-        where o.total is distinct from c.total or o.total is distinct from (select sum(i.unit_price * i.quantity) from order_items i where i.order_id = o.id))::int as price_mismatch,
+        where o.total is distinct from c.total or o.total + o.discount is distinct from (select sum(i.unit_price * i.quantity) from order_items i where i.order_id = o.id)
+          or o.discount <> case o.offer_code when '' then 0 when 'GENIE50' then 50 when 'FEAST100' then 100 else -1 end)::int as price_mismatch,
       (select count(distinct id) from item where not is_open or dish_restaurant <> restaurant_id)::int as closed_restaurant,
       (select count(*) from path where steps is null or steps not in (${sql.join(LEGAL.map((s) => sql`${s}`), sql`, `)}) or split_part(steps, '>', array_length(string_to_array(steps, '>'), 1)) <> status)::int as illegal_status
   `);

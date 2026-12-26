@@ -1,6 +1,6 @@
-import { and, eq, exists, gt, isNull, like, lt, not, notExists } from "drizzle-orm";
+import { and, eq, exists, gt, isNotNull, isNull, like, lt, not, notExists } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { confirmations, conversations, groups, mcpTokens, sessions, users } from "@/db/schema";
+import { confirmations, conversations, groups, mcpTokens, oauthClients, oauthCodes, oauthRefresh, sessions, users } from "@/db/schema";
 import { createSharedLimiter } from "./rate-limit";
 
 const DAY_MS = 86_400_000;
@@ -15,6 +15,11 @@ export async function cleanUp(db: Db, now = new Date()): Promise<void> {
   await db.delete(sessions).where(lt(sessions.expiresAt, now));
   // Used confirmations stay: the safety audit needs them as proof for each order.
   await db.delete(confirmations).where(and(lt(confirmations.expiresAt, aDayAgo), isNull(confirmations.consumedAt)));
+  // Sign-ins of outside assistants that have run out, and apps nobody is connected to.
+  await db.delete(oauthCodes).where(lt(oauthCodes.expiresAt, aDayAgo));
+  await db.delete(oauthRefresh).where(lt(oauthRefresh.expiresAt, now));
+  await db.delete(mcpTokens).where(and(isNotNull(mcpTokens.family), lt(mcpTokens.expiresAt, aDayAgo)));
+  await db.delete(oauthClients).where(and(lt(oauthClients.createdAt, old), notExists(db.select({ id: oauthRefresh.clientId }).from(oauthRefresh).where(eq(oauthRefresh.clientId, oauthClients.id)))));
   // Test users, once their last token has run out.
   const anyToken = db.select({ id: mcpTokens.userId }).from(mcpTokens).where(eq(mcpTokens.userId, users.id));
   const liveToken = db.select({ id: mcpTokens.userId }).from(mcpTokens).where(and(eq(mcpTokens.userId, users.id), gt(mcpTokens.expiresAt, now)));

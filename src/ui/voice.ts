@@ -9,6 +9,8 @@ const FORMATS = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
 /** Records one short message and returns it as text. */
 export function useMic(onText: (text: string) => void, onProblem: (message: string) => void) {
   const [state, setState] = useState<"idle" | "recording" | "reading">("idle");
+  /** The live microphone, for the bars on the screen. */
+  const [stream, setStream] = useState<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const dropped = useRef(false);
   const stop = useCallback(() => { if (recorder.current?.state === "recording") recorder.current.stop(); }, []);
@@ -30,6 +32,7 @@ export function useMic(onText: (text: string) => void, onProblem: (message: stri
     r.ondataavailable = (e) => parts.push(e.data);
     r.onstop = async () => {
       clearTimeout(limit);
+      setStream(null);
       stream.getTracks().forEach((t) => t.stop());
       if (dropped.current) return setState("idle");
       setState("reading");
@@ -47,10 +50,11 @@ export function useMic(onText: (text: string) => void, onProblem: (message: stri
     recorder.current = r;
     dropped.current = false;
     r.start();
+    setStream(stream);
     setState("recording");
   }, [onText, onProblem]);
 
-  return { state, start, stop, cancel };
+  return { state, stream, start, stop, cancel };
 }
 
 /** One player for the whole page. Phones only allow sound that began with a tap, so the tap on the microphone unlocks it. */

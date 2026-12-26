@@ -6,6 +6,7 @@ import { loadProfile } from "@/server/session";
 import { AuthForm } from "@/ui/AuthForm";
 import { ChatScreen } from "@/ui/ChatScreen";
 import { Film } from "@/ui/Film";
+import { Mark } from "@/ui/koko/Mark";
 import { Sample } from "@/ui/Sample";
 import { Welcome } from "@/ui/Welcome";
 
@@ -17,8 +18,8 @@ export default async function Home() {
     return (
       <div className="welcome">
         <section className="pitch">
-          <h1>Say it. Genie orders it, safely.</h1>
-          <p>Tell Genie what you feel like eating, in English or Hinglish. It finds dishes that suit your diet and allergies, shows you the bill, and orders only after you say yes.</p>
+          <h1>Say it. Genie orders it, <Mark>safely.</Mark></h1>
+          <p>Tell Genie what you feel like eating, in English or Hinglish. It finds dishes that suit your diet and allergies, shows you the bill, and orders <Mark type="underline">only after you say yes</Mark>.</p>
           <Sample />
           <div className="more"><Film /><Link href="/attack-lab">Watch it hold off {ATTACKS.length} attacks</Link></div>
         </section>

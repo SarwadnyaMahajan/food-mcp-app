@@ -116,7 +116,7 @@ describe("MCP access", () => {
     // A quiet change to a tool's description can mislead every connected assistant, so it has to be made on purpose, here.
     const { client } = await mcpClient(mcp.POST, (await newUser(db)).token);
     const text = JSON.stringify((await client.listTools()).tools.map((t) => [t.name, t.description, t.inputSchema, t.annotations]));
-    expect(createHash("sha256").update(text).digest("hex")).toMatchInlineSnapshot(`"1179d7fe8d21460049eea8535822a78b0826177b1300732908b881f546cd9ad8"`);
+    expect(createHash("sha256").update(text).digest("hex")).toMatchInlineSnapshot(`"db599ea22d03a718d865cea1d792e488cd255356debf75171c27c3b92bc4fe46"`);
   });
   it("pauses ordering without losing the cart or the confirmation", async () => {
     const me = await newUser(db);

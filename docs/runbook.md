@@ -23,7 +23,7 @@ Start with these two. `/api/health` says the app is running. `/api/ready` says t
 
 ## Clean-up
 
-The first chat of each day removes chats unused for 30 days, expired sessions, unused confirmations, and test users whose token has run out. Confirmations that led to an order stay, because the safety audit needs them. If it fails, the log says `"source":"cleanup"` and it tries again the next day.
+The first chat of each day removes chats unused for 30 days, expired sessions, unused confirmations, sign-ins of assistants that have run out, and test users whose token has run out. Confirmations that led to an order stay, because the safety audit needs them. If it fails, the log says `"source":"cleanup"` and it tries again the next day.
 
 ## Release
 

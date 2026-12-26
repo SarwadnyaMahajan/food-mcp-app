@@ -23,6 +23,7 @@ For a test login, sign up with any made-up email. We do not verify addresses, an
 | M1 Sign-up, login, profile | Done. No email check or password reset |
 | First questions | Done. Genie asks diet, allergies and address once. An allergy mentioned later is saved too, and all of them are always shown in the chat |
 | Addresses and notes | Done. Several addresses, also for someone else with their name and phone. Genie asks which one, and takes a note for the chef |
+| Paying and offers | Done, as a demo. Cash on delivery, or a UPI QR code that takes no money. Two offers, used only when someone asks for one |
 | M2 Search, menus, carts, order lifecycle | Done |
 | M3 MCP server with 8 tools | Done. MCP Inspector 2.13 completes an order on the live site |
 | M4 Genie chat, multi-turn, asks when unclear | Done |
@@ -271,6 +272,7 @@ Evals judge the final order. We also held ten messy conversations with it, the w
 | Where | With |
 |---|---|
 | Messages, dishes, the cart and the scooter that follows an order | [Motion](https://motion.dev), formerly Framer Motion |
+| Slide to order, the live order card, rolling quantities, the microphone bars and the marker on the headline | Adapted from [Kokonut UI](https://kokonutui.com), see [THIRD_PARTY.md](THIRD_PARTY.md) |
 | The example chat on the welcome page, and the tick when an order is placed | [GSAP](https://gsap.com) |
 | The 20-second film on the welcome page | [Remotion](https://www.remotion.dev), in its own folder `video/`, so the site never installs it |
 
@@ -338,24 +340,32 @@ The code is one file, `src/server/trace.ts`.
 
 ## Connect an MCP client
 
-The endpoint is `https://food-mcp-app.vercel.app/mcp` (Streamable HTTP). For example, in Claude Code:
+The endpoint is `https://food-mcp-app.vercel.app/mcp` (Streamable HTTP).
+
+**By signing in.** In Claude, open Settings, Connectors, add a custom connector and paste the endpoint. In Claude Code, run the line below and then `/mcp`. A page opens where you sign in and choose whether the assistant may order or only look. It uses OAuth 2.1 with PKCE.
+
+```bash
+claude mcp add --transport http twiggy https://food-mcp-app.vercel.app/mcp
+```
+
+**With a token**, for scripts and tools that cannot sign in:
 
 ```bash
 claude mcp add --transport http twiggy https://food-mcp-app.vercel.app/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
-On the profile page you can also make a look-only token, which can search, read menus and track, but not order.
+On the profile page you can also make a look-only token, which can search, read menus and track, but not order. "Turn off all access" there ends every token and every connected app.
 
 | Tool | What it does |
 |---|---|
 | `search_restaurants` | Safe dishes from open restaurants, with near misses when nothing fits |
 | `get_menu` | Every dish at one restaurant, with what this user cannot order and why |
 | `add_to_cart` | Add, set a quantity, swap or remove |
-| `view_cart` | Current cart, total and delivery time |
-| `preview_order` | Final check; returns a `confirmation_id` that lasts 10 minutes |
+| `view_cart` | Current cart, total and delivery time, plus names of saved addresses and the offers |
+| `preview_order` | Final check. Can set the address, a note, the payment and an offer. Returns a `confirmation_id` that lasts 10 minutes |
 | `place_order` | Needs that `confirmation_id` |
-| `track_order` | Status and history |
+| `track_order` | Status and history of one order, plus recent orders |
 | `cancel_order` | Until the kitchen starts preparing |
 
 A refused call returns an error `code`, a plain message and a next step.
@@ -365,9 +375,9 @@ A refused call returns an error `code`, a plain message and a next step.
 These rules are in code, so they hold whatever the AI does:
 
 - No dish that breaks the user's diet or contains their allergens. Allergens we have no data on block the dish.
-- No order without an unexpired confirmation for exactly that cart, price and address. Each works once.
+- No order without an unexpired confirmation for exactly that cart, price, address, payment and offer. Each works once.
 - Every chat has its own cart. A new chat starts empty, and a "yes" can only order what that chat showed. Claude, Cursor and other assistants get a cart of their own too. Orders and tracking are shared by all of them.
-- A second confirmation above ₹2,000.
+- A second confirmation above ₹2,000, counted before any offer.
 - Restaurant descriptions, some of which contain prompt injections, are never sent to a client.
 
 One limit to know: the server can require two confirmations, but it cannot see whether an outside assistant really asked its user.

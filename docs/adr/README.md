@@ -43,3 +43,9 @@ Most replies are written by code, so they were English even when the question wa
 
 ## 14. An allergy is remembered, a note is not trusted
 "I am allergic to milk" is saved in the profile at once, because asking again is annoying and forgetting is dangerous. Chat can only add allergies. Removing one is done by hand in the profile. "No dairy today" and "my friend is allergic to nuts" stay in that chat. A note for the chef is only text that a kitchen may overlook, so an allergy written there also becomes a rule. **The cost:** someone who misspeaks has to open the profile to undo it.
+
+## 15. Our own small sign-in for assistants
+Real food apps let Claude sign in instead of asking people to copy a token, and the MCP standard describes how. We wrote the few parts it needs, about 150 lines, because it hands out the same tokens `/mcp` already checks. Copied tokens still work, as the brief asks. Apps register themselves; we do not support the newer way, where the server fetches a web address the app names, because that opens another way in. **The cost:** we own security code, so every rule has a test. **Reconsider if** we need several scopes, or a company wants its own login.
+
+## 16. Paying is a clear demo
+There is no real kitchen, so taking money would be wrong. The UPI code holds a sentence, not a payment address, so no app can pay it by accident. Offers are two fixed rules in code, and one is used only when someone asks, so a normal total never changes. **Reconsider if** a payment provider is added. The order should then wait for the provider's own message, never for a person saying "paid".

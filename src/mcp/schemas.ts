@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PAYMENTS } from "@/core/checkout";
 import { MAX_QUANTITY, ORDER_STATUSES } from "@/core/constants";
 
 /** Tool inputs and outputs. These are the public contract, so change them with care. */
@@ -41,6 +42,8 @@ export const inputs = {
     max_total: z.number().positive().max(1_000_000).optional().describe("The user's limit for the whole order, in rupees"),
     deliver_to: z.string().min(1).max(40).optional().describe('Name of a saved address, for example "Office". Leave out to keep the current one.'),
     note_to_chef: z.string().max(140).optional().describe("The user's own words for the kitchen. Kept on this cart until it is ordered. An empty text removes it. Allergies belong in exclude_allergens."),
+    payment: z.enum(PAYMENTS).optional().describe("cash on delivery (default), or upi_demo. This is a demo, so no money ever moves."),
+    offer_code: z.string().max(20).optional().describe("An offer from view_cart, only if the user asks for one. An empty text removes it."),
   }),
   place_order: z.object({ confirmation_id: z.string().min(1).max(100).describe("From preview_order, after the user said yes") }),
   track_order: z.object({ order_id: z.string().min(1).max(40).optional().describe("Leave out for the latest order") }),
@@ -53,9 +56,10 @@ const cart = z.object({
   total: z.number(), eta_minutes: z.number().nullable(), exclude_allergens: z.array(z.string()), deliver_to: z.string(), note_to_chef: z.string(), over_budget: z.boolean(), can_preview: z.boolean(),
 });
 
+const price = { offer_code: z.string(), discount: z.number().describe("Already taken off the total"), payment: z.enum(PAYMENTS) };
 const status = z.enum(ORDER_STATUSES);
 const order = z.object({
-  order_id: z.string(), status, restaurant: place, items: z.array(line), total: z.number(), address: z.string(), note_to_chef: z.string(), eta_minutes: z.number(),
+  order_id: z.string(), status, restaurant: place, items: z.array(line), total: z.number(), ...price, address: z.string(), note_to_chef: z.string(), eta_minutes: z.number(),
   placed_at: z.string(), history: z.array(z.object({ status, at: z.string() })), can_cancel: z.boolean(), simulated: z.literal(true),
 });
 
@@ -72,14 +76,19 @@ export const outputs = {
     dishes: z.array(dish.extend({ orderable: z.boolean(), blocked_reasons: z.array(problem) })),
   }),
   add_to_cart: cart,
-  view_cart: cart,
+  view_cart: cart.extend({
+    saved_addresses: z.array(z.string()).describe("Names for deliver_to in preview_order"),
+    offers: z.array(z.object({ code: z.string(), detail: z.string(), usable: z.boolean() })).describe("Demo offers for offer_code in preview_order. Mention them only if the user asks."),
+  }),
   preview_order: z.object({
-    confirmation_id: z.string(), expires_at: z.string(), restaurant: place, items: z.array(line), total: z.number(), address: z.string(), note_to_chef: z.string(),
+    confirmation_id: z.string(), expires_at: z.string(), restaurant: place, items: z.array(line), subtotal: z.number(), total: z.number(), ...price, address: z.string(), note_to_chef: z.string(),
     eta_minutes: z.number(), safety_check: z.object({ diet: z.string(), allergens_avoided: z.array(z.string()), passed: z.literal(true) }),
     warnings: z.array(z.string()), requires_second_confirmation: z.boolean(), next_step: z.string(),
   }),
   place_order: order,
-  track_order: order,
+  track_order: order.extend({
+    recent_orders: z.array(z.object({ order_id: z.string(), restaurant: z.string(), items: z.array(z.string()), total: z.number(), placed_at: z.string() })).describe("Up to 5 earlier orders that were not cancelled, newest first"),
+  }),
   cancel_order: order,
 };
 

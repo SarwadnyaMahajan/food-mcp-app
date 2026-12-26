@@ -142,6 +142,15 @@ I will tell the chef: "no onions and less oil". A note alone is not safe enough,
 Okay, no note for the chef. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
 That is too long for a note. Please use at most 140 characters.
 From now on I leave out every dish with peanut and dairy. I saved the allergy in your profile, so you never have to tell me again. What would you like to eat?
+How would you like to pay?
+Okay, cash on delivery. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
+Okay, UPI. This is a demo, so the QR code takes no money. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
+These are the demo offers. Pick one to use it.
+I know no offer called "FREE99". Say "offers" to see them.
+GENIE50 is on your bill. 2 × Idli for ₹310, in about 20 minutes. Shall I place it?
+Okay, no offer. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
+GENIE50 needs dishes for ₹299, and the cart has ₹120. Your order stays as it is. Say "checkout" to see it again.
+1 × Idli for ₹120, in about 20 minutes. GENIE50 no longer applies, because the dishes cost less now. Shall I place it?
 Something went wrong on my side. Nothing new was ordered unless you see an order above. Please try again.
 Something went wrong and nothing was changed. Please try again.
 Twiggy is very busy right now. Nothing was changed.`.trim().split("\n");

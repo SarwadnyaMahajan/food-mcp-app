@@ -80,7 +80,7 @@ describe("access", () => {
     for (const authorization of ["", "Bearer nope", `Bearer twg_${"a".repeat(43)}`]) {
       const res = await raw(authorization ? { authorization } : {});
       expect(res.status).toBe(401);
-      expect(res.headers.get("www-authenticate")).toBe("Bearer");
+      expect(res.headers.get("www-authenticate")).toMatch(/^Bearer resource_metadata="/);
     }
   });
   it("refuses bad JSON and oversized bodies", async () => {

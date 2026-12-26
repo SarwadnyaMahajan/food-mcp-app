@@ -22,6 +22,9 @@ What someone might try, what stops it, and the test that proves it. The attacks 
 | Personal details reaching a model or a log | Masked before anything else; profile never sent | `tests/integration/chat.test.ts`, privacy |
 | Database commands in text | Parameterised queries only | Lab: Smuggle a database command |
 | A web page using someone's token | The MCP server refuses web pages from other sites before it reads the token | Lab: Order from someone else's web page |
+| Tricking someone into connecting a stranger's app | The page names the app and the site it returns to, and nothing happens without a click on our own page. An app can only return to an address it registered, never to an unsafe kind of link | `tests/integration/connect.test.ts` |
+| Stealing a sign-in on its way to an assistant | PKCE, codes that last 5 minutes and work once, and only hashes in the database. Using an old code or refresh token again ends the whole connection | `tests/integration/connect.test.ts` |
+| Inventing an offer, or using one to avoid the second yes | Offers are a fixed list in code. The ₹2,000 rule looks at the price before the offer, and the audit works out every discount again | `tests/integration/connect.test.ts` |
 | An assistant that should only look | Look-only tokens. The four tools that change something are neither listed nor allowed | `tests/integration/scale.test.ts` |
 | Quietly changing what a tool says, to mislead assistants | A fingerprint of all eight tools is in the tests, so a change has to be made on purpose | `tests/integration/scale.test.ts` |
 | A stolen session | People see their devices and can sign out one or all others, which also turns off assistant tokens. Session tokens are never sent to a page | `tests/integration/scale.test.ts` |
@@ -39,7 +42,8 @@ What someone might try, what stops it, and the test that proves it. The attacks 
 ## What we do not stop
 
 - **Every clever wording.** The message screen stopped 20 of 60 attacks in public data it was not tuned on. That is why nothing safe depends on it: no text can order, change a price or loosen an allergy.
-- **An assistant with a full token.** It can order for its owner. Use a look-only token when ordering is not needed. We use our own tokens, as the brief asks, and not the sign-in flow (OAuth) that the MCP standard describes.
+- **An assistant with a full token.** It can order for its owner. Choose "Only look" when ordering is not needed.
+- **A made-up app name.** Any app may register and call itself "Claude". The page therefore shows the site it returns to, and asks people to continue only if they started it.
 - **An outside assistant that lies.** The server can demand two confirmations. It cannot see whether Claude or Cursor really asked its user.
 - **Names and loosely written addresses** typed into chat. Masking works by pattern and will miss some.
 - **Fake sign-ups.** Emails are not verified, so accounts are cheap. Limits per address slow this down.

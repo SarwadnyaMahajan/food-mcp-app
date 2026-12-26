@@ -4,7 +4,12 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import type { ChatEvent, Order, Preview } from "@/agent/genie";
 import type { ShownDish } from "@/agent/state";
+import { DemoQr } from "./DemoQr";
 import { MicIcon, Ticks } from "./icons";
+import { OrderCard } from "./koko/OrderCard";
+import { Roll } from "./koko/Roll";
+import { SlideToConfirm } from "./koko/SlideToConfirm";
+import { rupees } from "./order";
 import { clockTime } from "./time";
 
 export type ToolStep = Extract<ChatEvent, { type: "tool" }>;
@@ -29,7 +34,6 @@ const arrive = (fresh: boolean, side: "left" | "right" | "center") => ({ initial
 /** Rows follow each other quickly. A long menu does not take longer than a short one. */
 const row = (i: number) => ({ initial: { opacity: 0, x: -8 }, animate: { opacity: 1, x: 0 }, transition: { delay: Math.min(i, 8) * 0.04 } });
 
-export const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const answeredBy = (by?: string) => (!by || by === "code" || by === "rules" ? "no AI used" : `with ${by}`);
 
 function Trace({ tools, by }: { tools: ToolStep[]; by?: string }) {
@@ -48,16 +52,19 @@ function Bill({ preview }: { preview: Preview }) {
       <h3>{preview.restaurant.name}</h3>
       <table className="rows num"><tbody>
         {preview.items.map((i) => <tr key={i.dish_id}><td>{i.quantity} × {i.name}</td><td>{rupees(i.line_total)}</td></tr>)}
+        {preview.discount > 0 && <tr><td>Offer {preview.offer_code}</td><td>−{rupees(preview.discount)}</td></tr>}
         <tr className="total"><td>Total</td><td>{rupees(preview.total)}</td></tr>
       </tbody></table>
       <p className="muted">To {preview.address}, in about {preview.eta_minutes} minutes</p>
       {preview.note_to_chef && <p className="muted">Note for the chef: {preview.note_to_chef}</p>}
+      <p className="muted">{preview.payment === "cash" ? "Cash on delivery" : "UPI, demo"}</p>
+      {preview.payment === "upi_demo" && <DemoQr total={preview.total} />}
     </section>
   );
 }
 
-/** One message. `live` is true for the newest one, while its buttons still mean something. */
-export function Message({ turn: t, live, busy, onSend }: { turn: Turn; live: boolean; busy: boolean; onSend: (text: string) => void }) {
+/** One message. `order` is the newest news about the order, which its card follows. `live` is true for the newest one, while its buttons still mean something. */
+export function Message({ turn: t, order, live, busy, onSend }: { turn: Turn; order: Order | null; live: boolean; busy: boolean; onSend: (text: string) => void }) {
   const fresh = isNew(t);
   if (t.role === "note") return <m.li className="turn note" {...arrive(fresh, "center")}><p>{t.text}, {clockTime(t.at)}</p></m.li>;
   const waiting = t.role === "assistant" && !t.text && live && busy;
@@ -67,7 +74,8 @@ export function Message({ turn: t, live, busy, onSend }: { turn: Turn; live: boo
       <div className={`bubble ${t.failed ? "error" : ""} ${waiting ? "dots" : ""}`}>
         <span className="sr">{t.role === "user" ? "You: " : "Genie: "}</span>
         {t.preview && <Bill preview={t.preview.preview} />}
-        {waiting ? <span className="typing" role="status" aria-label="Genie is typing"><i /><i /><i />{t.place && <small>{t.place === 1 ? "Many people are asking. You are next." : `Many people are asking. You are number ${t.place} in line.`}</small>}</span> : <m.p initial={fresh && t.role === "assistant" && { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>{t.text}</m.p>}
+        {waiting ? <span className="typing" role="status" aria-label="Genie is typing"><i /><i /><i />{!t.place && !!t.tools?.length && <small><Roll value={TOOL_LABELS[t.tools.at(-1)!.name] ?? ""} /></small>}{t.place && <small>{t.place === 1 ? "Many people are asking. You are next." : `Many people are asking. You are number ${t.place} in line.`}</small>}</span> : <m.p initial={fresh && t.role === "assistant" && { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>{t.text}</m.p>}
+        {t.order && <OrderCard order={order?.order_id === t.order.order_id ? order : t.order} />}
         {t.options && (
           <ol className="options">
             {t.options.map((d, i) => (
@@ -97,9 +105,9 @@ export function Message({ turn: t, live, busy, onSend }: { turn: Turn; live: boo
       <AnimatePresence initial={fresh}>
         {ready && (t.preview || (t.role === "assistant" && !t.options && ASKS.test(t.text))) && (
           <m.div className="replies" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
-            <button onClick={() => onSend("yes")}>{t.preview ? "Yes, place it" : "Yes"}</button>
+            {t.preview ? <SlideToConfirm label={`Slide ${t.preview.second ? "again" : "to order"}, ${rupees(t.preview.preview.total)}`} busyLabel="Placing your order" onConfirm={() => onSend("yes")} /> : <button onClick={() => onSend("yes")}>Yes</button>}
             <button onClick={() => onSend("no")}>{t.preview ? "Not yet" : "No"}</button>
-            {t.preview && !t.preview.second && <><button onClick={() => onSend("Add a note for the chef")}>{t.preview.preview.note_to_chef ? "Change the note" : "Note for the chef"}</button><button onClick={() => onSend("Change the address")}>Change address</button></>}
+            {t.preview && !t.preview.second && <><button onClick={() => onSend("Add a note for the chef")}>{t.preview.preview.note_to_chef ? "Change the note" : "Note for the chef"}</button><button onClick={() => onSend("Change the address")}>Change address</button><button onClick={() => onSend(t.preview?.preview.payment === "cash" ? "Pay by UPI" : "Pay by cash")}>{t.preview.preview.payment === "cash" ? "Pay by UPI" : "Pay by cash"}</button><button onClick={() => onSend(t.preview?.preview.discount ? "Remove the offer" : "Show offers")}>{t.preview.preview.discount ? "Remove offer" : "Offers"}</button></>}
           </m.div>
         )}
       </AnimatePresence>

@@ -35,13 +35,13 @@ export function periodRange(period: Period, now = new Date()): [Date | null, Dat
 const like = (word: string) => `%${word.trim().slice(0, 60).replace(/[\\%_]/g, "\\$&")}%`;
 
 /** Newest first. Cancelled orders do not count. */
-export async function pastOrders(db: Db, userId: string, q: Omit<HistoryQuestion, "measure"> = {}, now = new Date()): Promise<PastOrder[]> {
+export async function pastOrders(db: Db, userId: string, q: Omit<HistoryQuestion, "measure"> = {}, now = new Date(), most = MOST_ORDERS): Promise<PastOrder[]> {
   const [from, to] = periodRange(q.period ?? "all", now);
   const where: SQL[] = [eq(orders.userId, userId), ne(orders.status, "CANCELLED")];
   if (from) where.push(gte(orders.placedAt, from));
   if (to) where.push(lt(orders.placedAt, to));
   if (q.restaurant) where.push(ilike(orders.restaurantName, like(q.restaurant)));
-  const rows = await db.select().from(orders).where(and(...where)).orderBy(desc(orders.placedAt), desc(orders.id)).limit(MOST_ORDERS);
+  const rows = await db.select().from(orders).where(and(...where)).orderBy(desc(orders.placedAt), desc(orders.id)).limit(most);
   if (!rows.length) return [];
   const lines = await db.select().from(orderItems).where(inArray(orderItems.orderId, rows.map((r) => r.id)));
   const found = rows.map((o) => ({
@@ -50,6 +50,12 @@ export async function pastOrders(db: Db, userId: string, q: Omit<HistoryQuestion
   }));
   const dish = q.dish?.trim().toLowerCase();
   return dish ? found.filter((o) => o.items.some((i) => i.name.toLowerCase().includes(dish))) : found;
+}
+
+/** A short list for assistants, for "what did I order before?". */
+export async function recentOrders(db: Db, userId: string, except: string) {
+  const past = await pastOrders(db, userId, {}, new Date(), 6);
+  return past.filter((o) => o.id !== except).slice(0, 5).map((o) => ({ order_id: o.id, restaurant: o.restaurant, items: o.items.map((i) => `${i.quantity} × ${i.name}`), total: o.total, placed_at: o.placedAt.toISOString() }));
 }
 
 export type Usual = PastOrder & { times: number };

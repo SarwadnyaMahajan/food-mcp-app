@@ -10,6 +10,7 @@ import type { Breaker } from "@/server/breaker";
 import type { Enter } from "@/server/queue";
 import { asData, emergency, leakFinder, maySay, offTopic } from "./guard";
 import { MOST_NOTE, type SavedAddress } from "@/core/addresses";
+import { OFFERS, type Payment } from "@/core/checkout";
 import { CITY_CENTRES, MAX_QUANTITY } from "@/core/constants";
 import { namedPlaces, type Place } from "@/core/places";
 import { isKnownAllergen } from "@/core/policy";
@@ -18,7 +19,7 @@ import { mergeLimits, type ChatState, type ShownDish, type Wanted } from "./stat
 import type { CallTool, ToolError, ToolResult } from "./tools";
 
 type Data<T extends ToolName> = Extract<ToolResult<T>, { ok: true }>["data"];
-export type Cart = Data<"view_cart">;
+export type Cart = Data<"add_to_cart">;
 export type Order = Data<"place_order">;
 export type Preview = Omit<Data<"preview_order">, "confirmation_id" | "safety_check" | "next_step">;
 
@@ -197,7 +198,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
     say(intro);
   }
 
-  async function preview(intro = "", delivery: { deliver_to?: string; note_to_chef?: string } = {}): Promise<void> {
+  async function preview(intro = "", delivery: { deliver_to?: string; note_to_chef?: string; payment?: Payment; offer_code?: string } = {}): Promise<void> {
     if (!state.addressAsked && !Object.keys(delivery).length && !(cartNow ?? (await getCart())).empty) {
       const saved = await deps.addresses();
       if (saved.length > 1) {
@@ -215,6 +216,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
         const items = cartNow && list(cartNow.items.map((i) => `${i.quantity} × ${i.name}`));
         return say(`${intro}${items ? `${items} comes` : "That comes"} to ₹${r.error.total}, above your ₹${state.limits.maxTotal} limit. Say "something cheaper", or give me a new limit such as "under ${Math.ceil((r.error.total ?? 0) / 50) * 50}".`);
       }
+      if (r.error.code === "OFFER_NOT_USABLE") return say(`${r.error.message} Your order stays as it is. Say "checkout" to see it again.`);
       return say(`${intro}${r.error.message} Remove it and I can carry on.`);
     }
     const { confirmation_id, safety_check: _safety, next_step: _next, ...shown } = r.data;
@@ -737,6 +739,19 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
         emit({ type: "order", order: r.data });
         return say(`Your order from ${r.data.restaurant.name} is cancelled.`);
       }
+      case "pay":
+        if (!command.by) {
+          emit({ type: "choices", choices: [{ label: "Cash on delivery", detail: "Pay the rider", say: "Pay by cash" }, { label: "UPI", detail: "A demo QR code. No money moves", say: "Pay by UPI" }] });
+          return say("How would you like to pay?");
+        }
+        return preview(command.by === "cash" ? "Okay, cash on delivery. " : "Okay, UPI. This is a demo, so the QR code takes no money. ", { payment: command.by });
+      case "offer":
+        if (command.code === undefined) {
+          emit({ type: "choices", choices: OFFERS.map((o) => ({ label: o.code, detail: `₹${o.off} off when your dishes cost ₹${o.from} or more`, say: `Use offer ${o.code}` })) });
+          return say("These are the demo offers. Pick one to use it.");
+        }
+        if (command.code && !OFFERS.some((o) => o.code === command.code)) return say(`I know no offer called "${command.code}". Say "offers" to see them.`);
+        return preview(command.code ? `${command.code} is on your bill. ` : "Okay, no offer. ", { offer_code: command.code });
       case "address":
         if (!command.add) return setAddress(command.to);
         return chooseAddress(await deps.addresses(), "Tap \"Add a new address\" and fill it in. It can also be for someone else, with their phone number.");
@@ -964,12 +979,12 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
 
   const mode = deps.mode ?? "auto";
   let command = parseCommand(text);
-  if (state.pending?.kind === "note" && !["no", "note", "address", "cancel_order", "unclear"].includes(command?.kind ?? "")) {
+  if (state.pending?.kind === "note" && !["no", "note", "address", "pay", "offer", "cancel_order", "unclear"].includes(command?.kind ?? "")) {
     // "Less spicy" is a note here, not a wish for another dish.
     command = { kind: "note", text: original };
   }
   // A note in English, or the name of an address, says nothing about the language they chat in.
-  if (command?.kind === "note" || command?.kind === "address") state.lang = spokeBefore ?? state.lang;
+  if (["note", "address", "pay", "offer"].includes(command?.kind ?? "")) state.lang = spokeBefore ?? state.lang;
   if (!command && ["confirm", "repeat", "replace_cart", "move"].includes(state.pending?.kind ?? "")) {
     if (agrees(text)) command = { kind: "yes" };
     else if (state.pending?.kind === "confirm" && almostAgrees(text.replace(/\bwith\b/i, " "))) {

@@ -31,7 +31,10 @@ async function handle(req: Request): Promise<Response> {
   }
   if (!caller) {
     if (!(await allowFailedLogin(clientIp(req)))) return refuse(new DomainError("RATE_LIMITED", "Too many failed attempts.", "Wait a minute and try again."));
-    return refuse(new DomainError("UNAUTHORIZED", "A valid bearer token is required.", "Get one from POST /api/eval/token."));
+    const res = await refuse(new DomainError("UNAUTHORIZED", "A valid bearer token is required.", "Get one from POST /api/eval/token."));
+    // This is how Claude and others find out where to sign someone in.
+    res.headers.set("www-authenticate", `Bearer resource_metadata="${siteUrl()}/.well-known/oauth-protected-resource/mcp"`);
+    return res;
   }
   if (!(await allowUser(caller.userId))) return refuse(new DomainError("RATE_LIMITED", "Too many requests.", "Wait a minute and try again."));
   return serveMcp(req, caller);

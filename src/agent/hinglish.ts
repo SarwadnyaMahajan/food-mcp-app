@@ -137,6 +137,17 @@ const ROWS: Row[] = [
   // Small talk and questions
   [/Hi, I am Genie\. Tell me what you feel like eating, for example "something spicy under 300 in 30 minutes", and I will find dishes that are safe for you\./g, 'Namaste, main Genie hoon. Bataiye kya khane ka mann hai, jaise "kuch teekha 300 ke andar, 30 minute mein", aur aapke liye safe dishes mil jayengi.'],
   [/Happy to help! What are you in the mood for: something spicy, a biryani, a light meal or a dessert\? You can add a budget too\./g, "Zaroor! Kya khane ka mann hai: kuch teekha, biryani, halka khana ya meetha? Budget bhi bata sakte hain."],
+  // Paying and offers
+  [/How would you like to pay\?/g, "Kaise pay karna hai?"],
+  [/Okay, cash on delivery\./g, "Theek hai, cash on delivery."],
+  [/Okay, UPI\. This is a demo, so the QR code takes no money\./g, "Theek hai, UPI. Yeh demo hai, QR code se koi paisa nahi katega."],
+  [/These are the demo offers\. Pick one to use it\./g, "Yeh demo offers hain. Jo chahiye use chuniye."],
+  [/I know no offer called (".*?")\. Say "offers" to see them\./g, "$1 naam ka koi offer nahi hai. \"offers\" boliye, sab dikh jayenge."],
+  [/([A-Z]+\d+) is on your bill\./g, "$1 bill par lag gaya."],
+  [/Okay, no offer\./g, "Theek hai, koi offer nahi."],
+  [/([A-Z]+\d+) needs dishes for (₹[\d,]+), and the cart has (₹[\d,]+)\./g, "$1 ke liye kam se kam $2 ki dishes chahiye, cart mein $3 ki hain."],
+  [/Your order stays as it is\. Say "checkout" to see it again\./g, "Aapka order waisa hi hai. Dobara dekhne ke liye \"checkout\" boliye."],
+  [/([A-Z]+\d+) no longer applies, because the dishes cost less now\./g, "$1 ab nahi lagega, kyunki dishes ka total kam ho gaya."],
   // Addresses and notes
   [/It goes to (.+?)\. You can also add a note for the chef\./g, "Yeh $1 par jayega. Chef ke liye note bhi likh sakte hain."],
   [/Okay, this goes to (.+?)\. /g, "Theek hai, yeh $1 par jayega. "],

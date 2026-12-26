@@ -111,9 +111,46 @@ export const mcpTokens = pgTable(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     /** A look-only token can search and track, but not touch the cart or an order. */
     readOnly: boolean("read_only").notNull().default(false),
+    /** The connection it belongs to, when an app got it by signing in. Empty for a token someone copied. */
+    family: text("family"),
     createdAt: createdAt(),
   },
-  (t) => [index("mcp_tokens_user_idx").on(t.userId)],
+  (t) => [index("mcp_tokens_user_idx").on(t.userId), index("mcp_tokens_family_idx").on(t.family)],
+);
+
+/** Assistants that registered themselves. This gives them nothing until a person agrees. */
+export const oauthClients = pgTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  redirectUris: text("redirect_uris").array().notNull(),
+  createdAt: createdAt(),
+});
+
+/** Someone agreed. The app swaps the code for tokens within minutes, once. */
+export const oauthCodes = pgTable("oauth_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  clientId: text("client_id").notNull().references(() => oauthClients.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  challenge: text("challenge").notNull(),
+  readOnly: boolean("read_only").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
+
+/** Each refresh token works once and brings the next one. */
+export const oauthRefresh = pgTable(
+  "oauth_refresh",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    clientId: text("client_id").notNull().references(() => oauthClients.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    family: text("family").notNull(),
+    readOnly: boolean("read_only").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [index("oauth_refresh_family_idx").on(t.family), index("oauth_refresh_user_idx").on(t.userId)],
 );
 
 export const restaurants = pgTable(
@@ -211,6 +248,9 @@ export const carts = pgTable(
     /** Empty means the main address from the profile. */
     addressId: text("address_id").references(() => addresses.id, { onDelete: "set null" }),
     noteToChef: text("note_to_chef").notNull().default(""),
+    payment: text("payment").notNull().default("cash"),
+    /** Empty unless the person asked for an offer. */
+    offerCode: text("offer_code").notNull().default(""),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("chat_carts_user_idx").on(t.userId), index("chat_carts_conversation_idx").on(t.chatId)],
@@ -255,6 +295,9 @@ export type Snapshot = {
   addressLabel: string;
   /** Missing on bills from before notes existed. */
   noteToChef?: string;
+  /** Both missing on bills from before the payment step. */
+  payment?: string;
+  discount?: number;
   etaMinutes: number;
   items: { dishId: string; name: string; unitPrice: number; quantity: number }[];
 };
@@ -291,6 +334,10 @@ export const orders = pgTable(
     noteToChef: text("note_to_chef").notNull().default(""),
     /** Name and phone of the person who receives it, for the rider. No tool returns it. */
     contact: text("contact").notNull().default(""),
+    payment: text("payment").notNull().default("cash"),
+    offerCode: text("offer_code").notNull().default(""),
+    /** Already taken off the total. */
+    discount: integer("discount").notNull().default(0),
     total: integer("total").notNull(),
     etaMinutes: integer("eta_minutes").notNull(),
     status: text("status", { enum: ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] }).notNull(),

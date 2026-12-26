@@ -79,6 +79,63 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .delivery { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem; padding: .75rem 0; margin-top: .25rem; border-block: 1px solid var(--line); }
 .delivery form { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: .5rem; }
 
+.qr { display: flex; align-items: center; gap: .75rem; margin-top: .5rem; }
+.qr svg { width: 112px; height: 112px; border-radius: 6px; background: #fff; flex: none; }
+
+/* Adapted from Kokonut UI, in our colours. The parts are in src/ui/koko. */
+.slide { grid-column: 1 / -1; position: relative; height: 56px; overflow: hidden; border-radius: 56px; background: var(--theirs); box-shadow: var(--shade), inset 0 0 0 1px var(--line); user-select: none; -webkit-user-select: none; }
+.slide > span { position: absolute; inset: 0; display: grid; place-items: center; padding-left: 2.5rem; font-weight: 600; color: var(--link); white-space: nowrap; }
+.slide > .ink { background: var(--act); color: var(--on-act); }
+.slide.sent > .ink { padding: 0 2.5rem 0 0; }
+.replies .slide button { position: absolute; left: 4px; top: 4px; width: 48px; height: 48px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--act); color: var(--on-act); box-shadow: 0 1px 3px rgb(11 20 26 / .3); touch-action: none; cursor: grab; scale: none; }
+.replies .slide:not(.idle) button { background: var(--card); color: var(--link); }
+.slide.dragging button { cursor: grabbing; }
+
+.roll { position: relative; display: inline-flex; overflow: clip; overflow-clip-margin: 2px; white-space: nowrap; }
+.roll > span { display: inline-block; }
+.qty > .num { min-width: 1.5rem; display: grid; place-items: center; font-weight: 600; }
+.qty button { display: grid; place-items: center; }
+
+.ride { --road: var(--amber); width: 100%; margin: .25rem 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); }
+.ride.arrived { --road: var(--act); }
+.bubble .ride { width: min(21rem, 72vw); }
+.ride p { margin: 0; }
+.ride .top { display: flex; justify-content: space-between; gap: .75rem; padding: .5rem .875rem; background: var(--soft); font-size: .8125rem; }
+.ride .dot { display: flex; align-items: center; gap: .375rem; color: var(--muted); white-space: nowrap; }
+.ride .dot::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--road); }
+.ride:not(.arrived, .off) .dot::before { animation: pulse .9s ease-in-out infinite alternate; }
+.ride.off .dot::before { background: var(--chilli); }
+.ride .now { display: flex; align-items: end; justify-content: space-between; gap: .75rem; padding: 0 .875rem .25rem; }
+.ride .to { padding: .625rem .875rem 0; font-size: .8125rem; }
+.ride .now strong { display: block; font: 700 1.5rem/2rem var(--display); }
+.ticks5 { display: flex; gap: .1875rem; margin-bottom: .5rem; flex: none; }
+.ticks5 i { width: 1rem; height: .25rem; border-radius: 2px; background: var(--line); transition: background-color .4s; }
+.ticks5 .on { background: var(--road); }
+.ride > svg { display: block; width: 100%; height: auto; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.ride .streets { stroke: var(--page); stroke-linecap: butt; }
+.ride .park { fill: var(--act); opacity: .16; }
+.ride .ahead { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 2 5; }
+.ride .behind { stroke: var(--road); stroke-width: 3; transition: stroke .5s; }
+.ride .pin { stroke: var(--muted); stroke-width: 1.5; }
+.ride .pin circle { fill: var(--card); }
+.ride.arrived .pin.end { stroke: var(--on-act); }
+.ride.arrived .pin.end circle { fill: var(--act); stroke: var(--act); }
+.ride .halo { fill: var(--act); opacity: .2; }
+.ride .rider { fill: var(--act); stroke: var(--card); stroke-width: 2; }
+.ride .scoot { stroke: var(--on-act); stroke-width: 2.6; }
+.ride .foot { padding: .5rem .875rem .625rem; border-top: 1px solid var(--line); font-size: .875rem; color: var(--muted); }
+
+.wave { flex: 1; min-width: 0; height: 28px; overflow: hidden; display: flex; justify-content: flex-end; -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%); mask-image: linear-gradient(90deg, transparent, #000 25%); }
+.wave > span { display: flex; align-items: center; gap: 2px; }
+.taping .wave i { flex: none; width: 3px; height: 28px; border-radius: 2px; background: var(--act); animation: none; transform: scaleY(.08); }
+
+.marked { position: relative; display: inline-block; white-space: nowrap; isolation: isolate; }
+.marked svg { position: absolute; z-index: -1; left: -4%; top: 0; width: 108%; height: 100%; overflow: visible; }
+.marked path { fill: none; stroke: var(--amber); stroke-linecap: round; stroke-dasharray: 1; animation: draw .7s .5s cubic-bezier(.45, .05, .25, 1) backwards; }
+.marked.highlight path { stroke-width: 20; opacity: .55; }
+.marked.underline path { stroke-width: 2.5; animation-delay: 1.2s; }
+@keyframes draw { from { stroke-dashoffset: 1; opacity: 0; } 5% { opacity: .55; } }
+
 /* Forms and settings */
 .form { display: grid; gap: 1rem; width: min(100%, 26rem); }
 .form h2 { font-size: 1.5rem; }
@@ -156,7 +213,7 @@ code.token { display: block; overflow-wrap: anywhere; background: var(--soft); b
 
 .replies { display: grid; grid-template-columns: repeat(2, 1fr); gap: .25rem; width: min(26rem, 88%); margin-left: 8px; }
 .replies button { border: 0; border-radius: 8px; background: var(--theirs); box-shadow: var(--shade); color: var(--link); font-weight: 600; min-height: 44px; padding: .375rem .75rem; cursor: pointer; }
-.replies button:only-child { grid-column: 1 / -1; }
+.replies button:only-child, .replies .slide ~ button:last-child:nth-child(even) { grid-column: 1 / -1; }
 .replies button:hover { background: var(--hover); }
 
 .options { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; border-top: 1px solid var(--line); }
@@ -200,7 +257,7 @@ code.token { display: block; overflow-wrap: anywhere; background: var(--soft); b
 .mic-note { font-size: .8125rem; margin: .5rem 0 0; }
 .say .icon { color: var(--chilli); background: var(--field); box-shadow: var(--shade); }
 .btn.round { width: 48px; height: 48px; padding: 0; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--act); border-color: var(--act); color: var(--on-act); }
-.taping { flex: 1; display: flex; align-items: center; gap: .625rem; min-height: 48px; padding: 0 1.125rem; border-radius: 24px; background: var(--field); box-shadow: var(--shade); }
+.taping { flex: 1; min-width: 0; display: flex; align-items: center; gap: .625rem; min-height: 48px; padding: 0 1.125rem; border-radius: 24px; background: var(--field); box-shadow: var(--shade); }
 .taping i { width: .75rem; height: .75rem; border-radius: 50%; background: var(--chilli); animation: pulse .8s ease-in-out infinite alternate; }
 
 /* The cart */
@@ -274,9 +331,6 @@ aside.cart .bar { position: sticky; top: 0; z-index: 1; }
 .party circle { stroke: none; }
 .party path { fill: none; }
 .party i { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 3px; }
-.road { overflow-x: clip; position: relative; height: 2.25rem; margin: .25rem 0; border-bottom: 3px dotted var(--line); }
-.road .done { position: absolute; inset: auto 0 -3px 0; height: 3px; background: var(--act); transform-origin: 0 50%; }
-.road .lane { position: absolute; inset: 0 38px -3px 0; display: flex; align-items: end; color: var(--link); }
 .steps li, .steps li::before { transition: color .4s, background-color .4s, border-color .4s; }
 .verdict b { display: inline-block; }
 .sample .bubble { display: block; }
