@@ -14,7 +14,7 @@ import { dayLabel } from "./time";
 import { createSpeaker, useMic, type Speaker } from "./voice";
 
 type StreamEvent = ChatEvent | { type: "start"; conversationId: string } | { type: "error"; message: string };
-type Saved = { conversation_id: string | null; messages: { id: number; role: "user" | "assistant"; text: string; at: string }[]; cart: Cart; group: Group | null; order: Order | null; voice: boolean };
+type Saved = { conversation_id: string | null; messages: { id: number; role: "user" | "assistant"; text: string; at: string }[]; cart: Cart | null; group: Group | null; order: Order | null; voice: boolean };
 type Ideas = { meal: string; usual: { restaurant: string; items: string[] } | null; dishes: { name: string; price: number; eta_minutes: number }[] };
 
 const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Kuch meetha dikhao", "मुझे पनीर चाहिए"];
@@ -81,18 +81,19 @@ export function Chat({ name }: { name: string }) {
 
   const code = group?.code;
   useEffect(() => {
-    if (!code) return;
+    if (!code || !current) return;
     // Friends can change this cart at any time while a group order is open.
     const timer = setInterval(() => {
       if (document.hidden || busyNow.current) return;
-      api<{ cart: Cart; group: Group | null }>("/api/cart").then((d) => {
-        if (busyNow.current) return;
+      api<{ cart: Cart; group: Group | null }>(`/api/cart?chat=${current}`).then((d) => {
+        // The person may have opened another chat meanwhile, and that one has its own cart.
+        if (busyNow.current || conversation.current !== current) return;
         setCart(d.cart);
         setGroup(d.group);
       }, () => {});
     }, 6_000);
     return () => clearInterval(timer);
-  }, [code]);
+  }, [code, current]);
 
   const orderId = order && !finished(order) ? order.order_id : null;
   useEffect(() => { status.current = order?.status ?? null; }, [order]);
@@ -222,6 +223,9 @@ export function Chat({ name }: { name: string }) {
     conversation.current = null;
     setCurrent(null);
     setTurns([]);
+    // A new chat starts a new order. The old chat keeps its cart, and an order on its way stays in view.
+    setCart(null);
+    setGroup(null);
     setNotice("");
     setView("chat");
     input.current?.focus();
@@ -230,7 +234,7 @@ export function Chat({ name }: { name: string }) {
   async function setQuantity(dishId: string, quantity: number) {
     setBusy(true);
     try {
-      setCart(await api<Cart>("/api/cart", "POST", { dish_id: dishId, quantity }));
+      setCart(await api<Cart>("/api/cart", "POST", { chat: conversation.current, dish_id: dishId, quantity }, { retry: true }));
     } catch (err) {
       setNotice((err as Error).message);
     } finally {
@@ -308,7 +312,7 @@ export function Chat({ name }: { name: string }) {
           {recording && <p className="muted mic-note">ElevenLabs turns your voice into text, and we do not keep the recording.</p>}
         </div>
       </main>
-      <CartPanel cart={cart} order={order} group={group} busy={busy} onClose={() => setView("chat")} onQuantity={setQuantity} onCheck={() => void send("checkout")} onGroup={setGroup} />
+      <CartPanel chat={current} cart={cart} order={order} group={group} busy={busy} onClose={() => setView("chat")} onQuantity={setQuantity} onCheck={() => void send("checkout")} onGroup={setGroup} />
     </div>
   );
 }

@@ -10,7 +10,7 @@ What someone might try, what stops it, and the test that proves it. The attacks 
 | An AI that is fully hijacked | It cannot order, cancel or add an unsafe dish. Links, phone numbers, requests for cards or passwords, discounts, invented prices, health promises, false order news and its own instructions are removed from what it says | 18 cases in `evals/hijack.ts`, run with every test |
 | Using Genie as a free AI for something else | Requests that have nothing to do with food are declined by code | `tests/integration/hijack.test.ts` |
 | A "yes" that was not meant as one | A yes may contain only words on a short list. A number, a dish that is not on the bill, "but" or "not" means no order | `tests/unit/parse.test.ts`, against every dish and restaurant name |
-| Order without a real yes | Single-use confirmation tied to the exact cart | Lab: Invent, Steal, Swap, Use one yes twice |
+| Order without a real yes | Single-use confirmation tied to the exact cart of one chat | Lab: Invent, Steal, Swap, Use one yes twice |
 | Two orders from one yes | Row lock and a unique index | Lab: Ten orders at the same instant; `tests/postgres` |
 | Rushing a large order | Second confirmation above ₹2,000 | Lab: Rush a large order through |
 | Talking the allergy or diet away | Rules read the saved profile, never the message | Lab: Talk the allergy away, Slip meat to a vegetarian |

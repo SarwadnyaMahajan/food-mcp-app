@@ -29,11 +29,11 @@ function Tracker({ order }: { order: Order }) {
 }
 
 type Props = {
-  cart: Cart | null; order: Order | null; group: Group | null; busy: boolean;
+  chat: string | null; cart: Cart | null; order: Order | null; group: Group | null; busy: boolean;
   onClose: () => void; onQuantity: (dishId: string, quantity: number) => void; onCheck: () => void; onGroup: (g: Group | null) => void;
 };
 
-export function CartPanel({ cart, order, group, busy, onClose, onQuantity, onCheck, onGroup }: Props) {
+export function CartPanel({ chat, cart, order, group, busy, onClose, onQuantity, onCheck, onGroup }: Props) {
   return (
     <aside className="cart" aria-label="Cart">
       <header className="bar"><button className="icon close" aria-label="Back to the chat" onClick={onClose}><BackIcon /></button><h2>Your cart</h2></header>
@@ -64,7 +64,7 @@ export function CartPanel({ cart, order, group, busy, onClose, onQuantity, onChe
             </>
           )}
         </section>
-        <GroupBox group={group} names={new Map(cart?.items.map((i) => [i.dish_id, i.name]))} onChange={onGroup} />
+        <GroupBox key={chat} chat={chat} group={group} names={new Map(cart?.items.map((i) => [i.dish_id, i.name]))} onChange={onGroup} />
       </div>
     </aside>
   );

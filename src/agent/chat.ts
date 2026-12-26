@@ -94,7 +94,7 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
       return id;
     }
 
-    tools = await connectTools(caller);
+    tools = await connectTools({ ...caller, chatId: id });
     await answer(
       {
         ...deps,

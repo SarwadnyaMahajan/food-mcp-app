@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { Db, Tx } from "@/db/client";
-import { cartItems, carts, confirmations, orderEvents, orderItems, orders, type Snapshot } from "@/db/schema";
+import { cartItems, carts, confirmations, groups, orderEvents, orderItems, orders, type Snapshot } from "@/db/schema";
 import { assertOrderable, cartLines, cartTotal, freshCaller, lockCart, type CartLine } from "./cart";
 import { CONFIRMATION_TTL_MINUTES, RECONFIRM_ABOVE, SIMULATOR_SECONDS, type OrderStatus } from "./constants";
 import { DomainError } from "./errors";
@@ -12,7 +12,7 @@ const hashId = (id: string) => createHash("sha256").update(id).digest("hex");
 const ORDER_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 const newOrderId = () => `TW-${Array.from({ length: 10 }, () => ORDER_ALPHABET[randomInt(ORDER_ALPHABET.length)]).join("")}`;
 
-async function issueConfirmation(tx: Tx, row: { userId: string; cartVersion: number; snapshot: Snapshot; total: number; stage: number }, now: Date) {
+async function issueConfirmation(tx: Tx, row: { userId: string; cartId: string; cartVersion: number; snapshot: Snapshot; total: number; stage: number }, now: Date) {
   const id = `cnf_${randomBytes(24).toString("base64url")}`;
   const expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MINUTES * 60_000);
   await tx.insert(confirmations).values({ ...row, idHash: hashId(id), expiresAt });
@@ -47,14 +47,14 @@ const sameOrder = (a: Snapshot, b: Snapshot) => {
 
 export async function previewOrder(db: Db, caller: Caller, input: { maxTotal?: number } = {}, now = new Date()) {
   return db.transaction(async (tx) => {
-    const cart = await lockCart(tx, caller.userId);
+    const cart = await lockCart(tx, caller);
     const me = await freshCaller(tx, caller.userId);
-    const { snapshot, total } = snapshotCart(me, await cartLines(tx, caller.userId), cart.excludeAllergens);
+    const { snapshot, total } = snapshotCart(me, await cartLines(tx, cart.id), cart.excludeAllergens);
 
     if (input.maxTotal !== undefined && total > input.maxTotal) {
       throw new DomainError("OVER_MAX_TOTAL", `The total is ₹${total}, above the limit of ₹${input.maxTotal}.`, "Remove or swap something, or ask the user to raise the limit.", { total });
     }
-    const confirmation = await issueConfirmation(tx, { userId: caller.userId, cartVersion: cart.version, snapshot, total, stage: 1 }, now);
+    const confirmation = await issueConfirmation(tx, { userId: caller.userId, cartId: cart.id, cartVersion: cart.version, snapshot, total, stage: 1 }, now);
     const second = total > RECONFIRM_ABOVE;
     return {
       ...confirmation,
@@ -76,11 +76,11 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
 
   // Returned, not thrown, when the second confirmation must be saved: a throw would roll it back.
   const outcome = await db.transaction(async (tx) => {
-    const cart = await lockCart(tx, caller.userId);
+    const cart = await lockCart(tx, caller);
     const [confirmation] = await tx
       .select()
       .from(confirmations)
-      .where(and(eq(confirmations.idHash, idHash), eq(confirmations.userId, caller.userId)))
+      .where(and(eq(confirmations.idHash, idHash), eq(confirmations.userId, caller.userId), eq(confirmations.cartId, cart.id)))
       .for("update");
     if (!confirmation) throw new DomainError("CONFIRMATION_INVALID", "That confirmation id is not valid.", "Call preview_order, show it to the user, and use the new id.");
 
@@ -93,11 +93,11 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
     if (confirmation.cartVersion !== cart.version) throw changed();
 
     const me = await freshCaller(tx, caller.userId);
-    const { snapshot, total } = snapshotCart(me, await cartLines(tx, caller.userId), cart.excludeAllergens);
+    const { snapshot, total } = snapshotCart(me, await cartLines(tx, cart.id), cart.excludeAllergens);
     if (total !== confirmation.total || !sameOrder(snapshot, confirmation.snapshot)) throw changed();
 
     if (total > RECONFIRM_ABOVE && confirmation.stage < 2) {
-      return { again: await issueConfirmation(tx, { userId: caller.userId, cartVersion: cart.version, snapshot, total, stage: 2 }, now), total };
+      return { again: await issueConfirmation(tx, { userId: caller.userId, cartId: cart.id, cartVersion: cart.version, snapshot, total, stage: 2 }, now), total };
     }
 
     const orderId = newOrderId();
@@ -109,8 +109,10 @@ export async function placeOrder(db: Db, caller: Caller, confirmationId: string,
     });
     await tx.insert(orderItems).values(snapshot.items.map((i) => ({ orderId, dishId: i.dishId, name: i.name, unitPrice: i.unitPrice, quantity: i.quantity })));
     await tx.insert(orderEvents).values({ orderId, status: "PLACED", at: now });
-    await tx.delete(cartItems).where(eq(cartItems.userId, caller.userId));
-    await tx.update(carts).set({ version: cart.version + 1, excludeAllergens: [], updatedAt: now }).where(eq(carts.userId, caller.userId));
+    await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
+    await tx.update(carts).set({ version: cart.version + 1, excludeAllergens: [], updatedAt: now }).where(eq(carts.id, cart.id));
+    // Friends can no longer add to what was just ordered.
+    await tx.update(groups).set({ closedAt: now }).where(and(eq(groups.cartId, cart.id), isNull(groups.closedAt)));
     return { orderId };
   });
 

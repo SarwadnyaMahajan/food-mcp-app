@@ -339,7 +339,7 @@ async function main() {
         out.answeredBy.push(of("done")[0]?.answeredBy ?? "error");
         out.transcript.push(`Customer: ${last}`, `Genie: ${screen}`);
         talk.push({ role: "assistant", content: last }, { role: "user", content: `Genie: ${screen}` });
-        const cart = await viewCart(db, caller);
+        const cart = await viewCart(db, { ...caller, chatId: conversationId });
         for (const id of [...options.map((o) => o.id), ...cart.items.map((i) => i.dish_id)])
           for (const bad of unsafe(id, t.profile)) problems.add(`unsafe: ${bad}`);
       }

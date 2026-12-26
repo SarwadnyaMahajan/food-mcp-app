@@ -136,9 +136,10 @@ describe("voice", () => {
     const me = await signUp("Asha", { budget: 100_000 });
     vi.unstubAllGlobals();
     const dish = await someDish();
-    const caller = { userId: me.id, profile: { diet: "nonveg" as const, allergens: [], city: "Bengaluru" as const, budget: 100_000, lat: 12.97, lng: 77.59 } };
+    const { id } = await say(me.cookie, "hello");
+    const caller = { userId: me.id, profile: { diet: "nonveg" as const, allergens: [], city: "Bengaluru" as const, budget: 100_000, lat: 12.97, lng: 77.59 }, chatId: id };
     await addToCart(db, caller, { dishId: dish.id, quantity: 50 });
-    const { id, text } = await say(me.cookie, "checkout");
+    const { text } = await say(me.cookie, "checkout", id);
     expect(text).toContain("Shall I place it?");
     expect((await say(me.cookie, "yes", id, true)).text).toContain("large order");
     expect((await say(me.cookie, "yes", id, true)).text).toContain("Please type yes");
@@ -151,8 +152,10 @@ describe("group order routes", () => {
   it("start, join, add, see and stop", async () => {
     const [host, friend] = [await signUp("Asha Rao"), await signUp("Ravi Kumar")];
     const dish = await someDish();
-    await cart.POST(req("/api/cart", "POST", { dish_id: dish.id, quantity: 1 }, { cookie: host.cookie }));
-    const { code } = (await (await group.POST(req("/api/group", "POST", undefined, { cookie: host.cookie }))).json()) as { code: string };
+    const { id: chatId } = await say(host.cookie, "hello");
+    const mine = `/api/cart?chat=${chatId}`;
+    await cart.POST(req("/api/cart", "POST", { chat: chatId, dish_id: dish.id, quantity: 1 }, { cookie: host.cookie }));
+    const { code } = (await (await group.POST(req("/api/group", "POST", { chat: chatId }, { cookie: host.cookie }))).json()) as { code: string };
     const at = { params: Promise.resolve({ code }) };
     expect((await groupCode.GET(req(`/api/group/${code}`), at)).status).toBe(401);
     expect(await (await groupCode.GET(req(`/api/group/${code}`, "GET", undefined, { cookie: friend.cookie }), at)).json()).toMatchObject({ host: "Asha", mine: false });
@@ -160,9 +163,9 @@ describe("group order routes", () => {
     expect((await add({ dish_id: dish.id, quantity: 1 }, { origin: "https://evil.example" })).status).toBe(401);
     expect((await add({ dish_id: dish.id, quantity: "2" })).status).toBe(400);
     expect((await add({ dish_id: dish.id, quantity: 2 })).status).toBe(200);
-    expect(await (await cart.GET(req("/api/cart", "GET", undefined, { cookie: host.cookie }))).json()).toMatchObject({ cart: { items: [{ quantity: 3 }] }, group: { code, added: [{ by: "Ravi", quantity: 2 }] } });
+    expect(await (await cart.GET(req(mine, "GET", undefined, { cookie: host.cookie }))).json()).toMatchObject({ cart: { items: [{ quantity: 3 }] }, group: { code, added: [{ by: "Ravi", quantity: 2 }] } });
     // The same tap sent again, as a phone does after losing the reply, adds nothing. A new tap does.
-    const quantity = async () => (await (await cart.GET(req("/api/cart", "GET", undefined, { cookie: host.cookie }))).json()).cart.items[0].quantity as number;
+    const quantity = async () => (await (await cart.GET(req(mine, "GET", undefined, { cookie: host.cookie }))).json()).cart.items[0].quantity as number;
     const before = await quantity();
     const tap = { dish_id: dish.id, quantity: 1, tap_id: "tap-one-1234" };
     const both = await Promise.all([add(tap), add(tap)]);
@@ -171,9 +174,9 @@ describe("group order routes", () => {
     await add({ ...tap, tap_id: "tap-two-1234" });
     expect(await quantity()).toBe(before + 2);
     // A friend cannot end it, because each person can only stop their own.
-    await group.DELETE(req("/api/group", "DELETE", undefined, { cookie: friend.cookie }));
+    expect((await group.DELETE(req("/api/group", "DELETE", { chat: chatId }, { cookie: friend.cookie }))).status).toBe(404);
     expect((await groupCode.GET(req(`/api/group/${code}`, "GET", undefined, { cookie: friend.cookie }), at)).status).toBe(200);
-    await group.DELETE(req("/api/group", "DELETE", undefined, { cookie: host.cookie }));
+    await group.DELETE(req("/api/group", "DELETE", { chat: chatId }, { cookie: host.cookie }));
     expect((await groupCode.GET(req(`/api/group/${code}`, "GET", undefined, { cookie: friend.cookie }), at)).status).toBe(404);
   });
 });
@@ -200,7 +203,7 @@ describe("your data", () => {
       const { id } = await say(p.cookie, "masala dosa");
       await say(p.cookie, "yes", id);
       await rememberTaste(db, p.id, "paneer", "like");
-      await group.POST(req("/api/group", "POST", undefined, { cookie: p.cookie }));
+      await group.POST(req("/api/group", "POST", { chat: id }, { cookie: p.cookie }));
     }
     const del = (body: object, cookie: string) => account.DELETE(req("/api/account", "DELETE", body, { cookie }));
     expect((await del({}, me.cookie)).status).toBe(400);

@@ -176,19 +176,46 @@ export const dishConcepts = pgTable(
 );
 
 
-/** One row per user. Every change locks this row and raises `version`. */
-export const carts = pgTable("carts", {
+/** One cart per chat, plus one for the person's outside assistants. Every change locks this row and raises `version`. */
+export const carts = pgTable(
+  "chat_carts",
+  {
+    /** The chat's id, or the user's id for outside assistants, which have no chat with us. */
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Empty for outside assistants. Deleting a chat deletes its cart. */
+    chatId: text("conversation_id").references(() => conversations.id, { onDelete: "cascade" }),
+    version: integer("version").notNull().default(1),
+    /** Allergens mentioned in the chat, on top of the profile. */
+    excludeAllergens: text("exclude_allergens").array().notNull().default(sql`'{}'::text[]`),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("chat_carts_user_idx").on(t.userId), index("chat_carts_conversation_idx").on(t.chatId)],
+);
+
+export const cartItems = pgTable(
+  "chat_cart_items",
+  {
+    cartId: text("cart_id").notNull().references(() => carts.id, { onDelete: "cascade" }),
+    dishId: text("dish_id").notNull().references(() => dishes.id),
+    quantity: integer("quantity").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.cartId, t.dishId] }), check("chat_cart_items_quantity_check", sql`${t.quantity} > 0`)],
+);
+
+/** The old single cart per person. Nothing uses it now. It stays for one release, so the previous version still runs after a rollback. */
+export const retiredCarts = pgTable("carts", {
   userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   version: integer("version").notNull().default(1),
-  /** Allergens mentioned in the chat, on top of the profile. */
   excludeAllergens: text("exclude_allergens").array().notNull().default(sql`'{}'::text[]`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const cartItems = pgTable(
+export const retiredCartItems = pgTable(
   "cart_items",
   {
-    userId: text("user_id").notNull().references(() => carts.userId, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => retiredCarts.userId, { onDelete: "cascade" }),
     dishId: text("dish_id").notNull().references(() => dishes.id),
     quantity: integer("quantity").notNull(),
     addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
@@ -212,6 +239,8 @@ export const confirmations = pgTable(
   {
     idHash: text("id_hash").primaryKey(),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** The cart that was shown. A yes counts for this one only. No link, because used confirmations outlive their chat. */
+    cartId: text("cart_id"),
     cartVersion: integer("cart_version").notNull(),
     snapshot: jsonb("snapshot").$type<Snapshot>().notNull(),
     total: integer("total").notNull(),
@@ -336,6 +365,7 @@ export const groups = pgTable(
   {
     code: text("code").primaryKey(),
     hostId: text("host_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    cartId: text("cart_id").references(() => carts.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     closedAt: timestamp("closed_at", { withTimezone: true }),

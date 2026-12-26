@@ -359,6 +359,7 @@ These rules are in code, so they hold whatever the AI does:
 
 - No dish that breaks the user's diet or contains their allergens. Allergens we have no data on block the dish.
 - No order without an unexpired confirmation for exactly that cart, price and address. Each works once.
+- Every chat has its own cart. A new chat starts empty, and a "yes" can only order what that chat showed. Claude, Cursor and other assistants get a cart of their own too. Orders and tracking are shared by all of them.
 - A second confirmation above ₹2,000.
 - Restaurant descriptions, some of which contain prompt injections, are never sent to a client.
 

@@ -107,13 +107,13 @@ it("records every decision without private details, and hides internal errors", 
   expect(JSON.stringify(rows)).not.toMatch(/secret-guess|egg|twg_/);
 
   const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-  await db.execute(sql`alter table carts rename to carts_gone`);
+  await db.execute(sql`alter table chat_carts rename to carts_gone`);
   try {
     const reply = await call("view_cart");
     expect(reply.data.error).toMatchObject({ code: "INTERNAL" });
-    expect(JSON.stringify(reply)).not.toContain("carts");
+    expect(JSON.stringify(reply)).not.toContain("_carts");
   } finally {
-    await db.execute(sql`alter table carts_gone rename to carts`);
+    await db.execute(sql`alter table carts_gone rename to chat_carts`);
     quiet.mockRestore();
   }
 });

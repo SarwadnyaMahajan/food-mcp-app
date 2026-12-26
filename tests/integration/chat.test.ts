@@ -6,6 +6,7 @@ import type { ChatEvent } from "@/agent/genie";
 import { createBreaker } from "@/server/breaker";
 import type { ChatState } from "@/agent/state";
 import { viewCart } from "@/core/cart";
+import type { Caller } from "@/core/tokens";
 import type { Connection, Db } from "@/db/client";
 import { conversations, dishes, messages, orders, profiles } from "@/db/schema";
 import { newUser, seededDb } from "../helpers";
@@ -24,12 +25,13 @@ type Event = ChatEvent | { type: "start"; conversationId: string } | { type: "er
 let n = 0;
 
 async function person(profile: object = {}, deps: Partial<ChatDeps> = {}) {
-  const user = await newUser(db, profile);
+  const user: Caller = await newUser(db, profile);
   let conversationId: string | undefined;
   const send = async (text: string, clientMessageId = `message-${++n}`) => {
     const events: Event[] = [];
     await chat(db, user, { conversationId, text, clientMessageId }, { providers: [], breaker: createBreaker(), mayUseModel: async () => true, ...deps }, (e) => events.push(e));
     conversationId ??= (events[0] as { conversationId: string }).conversationId;
+    user.chatId = conversationId; // so the test looks into this chat's cart
     const of = <T extends Event["type"]>(type: T) => events.filter((e) => e.type === type) as Extract<Event, { type: T }>[];
     return { events, of, text: of("text").map((e) => e.text).join(" "), tools: of("tool").map((t) => t.name), answeredBy: of("done")[0]?.answeredBy };
   };
@@ -200,6 +202,7 @@ describe("ordering by chat, with no AI at all", () => {
     // A kitchen that sells idli, but not the idli that a plain search would pick.
     const kitchen = (await searchRestaurants(db, p.user.profile, { query: "idli" })).restaurants.at(-1)!;
     const other = (await getMenu(db, p.user, kitchen.id)).dishes.find((d) => d.orderable && !d.name.includes("Idli"))!;
+    await p.send("hello");
     await addToCart(db, p.user, { dishId: other.id });
     expect((await p.send("add 1 idli too")).text).not.toContain("empty the cart");
     const cart = await viewCart(db, p.user);

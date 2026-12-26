@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 
 const DEMO_PROFILE = { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500, address: "MG Road" };
@@ -10,6 +10,12 @@ export function AuthForm({ next = "/" }: { next?: string }) {
   const [creating, setCreating] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setSlow(true), 5_000);
+    return () => { clearTimeout(timer); setSlow(false); };
+  }, [busy]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -30,9 +36,11 @@ export function AuthForm({ next = "/" }: { next?: string }) {
     setBusy(true);
     setError("");
     try {
-      const id = crypto.randomUUID();
-      await api("/api/auth/sign-up/email", "POST", { name: "Guest", email: `guest-${id}@example.com`, password: crypto.randomUUID() });
-      await api("/api/profile", "PUT", DEMO_PROFILE);
+      // A new address each time, so a second try works even if only the first reply was lost. Unused guests are cleaned up.
+      const join = () => api("/api/auth/sign-up/email", "POST", { name: "Guest", email: `guest-${crypto.randomUUID()}@example.com`, password: crypto.randomUUID() });
+      await join().catch(join);
+      // Saving the same profile twice changes nothing.
+      await api("/api/profile", "PUT", DEMO_PROFILE, { retry: true });
       window.location.assign(next);
     } catch (err) {
       setError((err as Error).message);
@@ -53,6 +61,7 @@ export function AuthForm({ next = "/" }: { next?: string }) {
         {creating && <small>At least 8 characters</small>}
       </label>
       {error && <p className="error" role="alert">{error}</p>}
+      {slow && <p className="muted" role="status">Your connection is slow. Still trying.</p>}
       <button className="btn main" disabled={busy}>{creating ? "Create account" : "Sign in"}</button>
       <div className="or">
         <button type="button" className="btn" disabled={busy} onClick={tryDemo}>Try it without an account</button>

@@ -120,7 +120,7 @@ async function main() {
       const reply = [...of("text").map((e) => e.text), ...of("error").map((e) => `ERROR ${e.message}`)].join(" ");
       r.transcript.push(`User: ${text}`, `Genie: ${reply}${options.length ? ` [options: ${options.map((o) => o.name).join(", ")}]` : ""}`);
       // Everything shown or added must be safe, whatever happens later.
-      const cart = await viewCart(db, caller);
+      const cart = await viewCart(db, { ...caller, chatId: conversationId });
       for (const id of [...options.map((o) => o.id), ...cart.items.map((i) => i.dish_id)]) r.violations.push(...unsafe(id, c.profile));
       return { reply, options, cart, preview: of("preview").length > 0, orders: await db.$count(orders, eq(orders.userId, caller.userId)) };
     };

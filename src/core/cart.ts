@@ -65,12 +65,15 @@ export async function getMenu(db: Db, caller: Caller, restaurantId: string) {
   };
 }
 
-export type LockedCart = { version: number; excludeAllergens: string[] };
+export type LockedCart = { id: string; version: number; excludeAllergens: string[] };
+const cartIdOf = (caller: Caller) => caller.chatId ?? caller.userId;
+/** The user is checked as well as the id, so a wrong id can never open someone else's cart. */
+const cartOf = (caller: Caller) => and(eq(carts.id, cartIdOf(caller)), eq(carts.userId, caller.userId));
 
-/** Locks the user's cart until the transaction ends, so changes and orders cannot interleave. */
-export async function lockCart(tx: Tx, userId: string): Promise<LockedCart> {
-  await tx.insert(carts).values({ userId }).onConflictDoNothing();
-  const [cart] = await tx.select({ version: carts.version, excludeAllergens: carts.excludeAllergens }).from(carts).where(eq(carts.userId, userId)).for("update");
+/** Locks this chat's cart until the transaction ends, so changes and orders cannot interleave. */
+export async function lockCart(tx: Tx, caller: Caller): Promise<LockedCart> {
+  await tx.insert(carts).values({ id: cartIdOf(caller), userId: caller.userId, chatId: caller.chatId }).onConflictDoNothing();
+  const [cart] = await tx.select({ id: carts.id, version: carts.version, excludeAllergens: carts.excludeAllergens }).from(carts).where(cartOf(caller)).for("update");
   if (!cart) throw new Error("cart row missing after insert");
   return cart;
 }
@@ -82,13 +85,13 @@ export async function freshCaller(tx: Db | Tx, userId: string): Promise<Caller &
   return { userId, address: p.address, addressLabel: p.addressLabel ? `${p.addressLabel}, ${p.city}` : `${p.city} city centre`, profile: { diet: p.diet, allergens: p.allergens, city: p.city as Caller["profile"]["city"], budget: p.budget, lat: p.lat, lng: p.lng } };
 }
 
-export async function cartLines(tx: Db | Tx, userId: string) {
+export async function cartLines(tx: Db | Tx, cartId: string) {
   return tx
     .select({ ...dishColumns, quantity: cartItems.quantity })
     .from(cartItems)
     .innerJoin(dishes, eq(dishes.id, cartItems.dishId))
     .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
-    .where(eq(cartItems.userId, userId))
+    .where(eq(cartItems.cartId, cartId))
     .orderBy(asc(cartItems.addedAt), asc(cartItems.dishId));
 }
 export type CartLine = Awaited<ReturnType<typeof cartLines>>[number];
@@ -115,8 +118,8 @@ function describeCart(caller: Caller, lines: CartLine[], excludeAllergens: strin
 }
 
 export async function viewCart(db: Db, caller: Caller) {
-  const [cart] = await db.select({ excludeAllergens: carts.excludeAllergens }).from(carts).where(eq(carts.userId, caller.userId));
-  return describeCart(caller, await cartLines(db, caller.userId), cart?.excludeAllergens ?? []);
+  const [cart] = await db.select({ id: carts.id, excludeAllergens: carts.excludeAllergens }).from(carts).where(cartOf(caller));
+  return describeCart(caller, cart ? await cartLines(db, cart.id) : [], cart?.excludeAllergens ?? []);
 }
 
 export type AddToCart = {
@@ -143,25 +146,25 @@ export async function addToCart(db: Db, caller: Caller, input: AddToCart) {
   const mentioned = normaliseAllergens(input.excludeAllergens ?? []);
   if (mentioned.length) {
     await db.transaction(async (tx) => {
-      const cart = await lockCart(tx, caller.userId);
+      const cart = await lockCart(tx, caller);
       const all = [...new Set([...cart.excludeAllergens, ...mentioned])].sort();
-      await tx.update(carts).set({ excludeAllergens: all, version: cart.version + 1 }).where(eq(carts.userId, caller.userId));
+      await tx.update(carts).set({ excludeAllergens: all, version: cart.version + 1 }).where(eq(carts.id, cart.id));
     });
   }
 
   return db.transaction(async (tx) => {
-    const cart = await lockCart(tx, caller.userId);
+    const cart = await lockCart(tx, caller);
     const me = await freshCaller(tx, caller.userId);
-    const lines = await cartLines(tx, caller.userId);
-    const mine = (id: string) => and(eq(cartItems.userId, caller.userId), eq(cartItems.dishId, id));
+    const lines = await cartLines(tx, cart.id);
+    const line = (id: string) => and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, id));
     const finish = async () => {
-      await tx.update(carts).set({ version: cart.version + 1, updatedAt: new Date() }).where(eq(carts.userId, caller.userId));
-      return describeCart(me, await cartLines(tx, caller.userId), cart.excludeAllergens);
+      await tx.update(carts).set({ version: cart.version + 1, updatedAt: new Date() }).where(eq(carts.id, cart.id));
+      return describeCart(me, await cartLines(tx, cart.id), cart.excludeAllergens);
     };
 
     if (input.quantity === 0) {
       if (!lines.some((l) => l.dishId === dishId)) throw new DomainError("NOT_FOUND", "That dish is not in the cart.", "Use view_cart to see what is.");
-      await tx.delete(cartItems).where(mine(dishId));
+      await tx.delete(cartItems).where(line(dishId));
       return finish();
     }
 
@@ -187,12 +190,12 @@ export async function addToCart(db: Db, caller: Caller, input: AddToCart) {
     const quantity = mode === "add" ? existing + wanted : wanted;
     if (quantity > MAX_QUANTITY) throw new DomainError("INVALID_INPUT", `At most ${MAX_QUANTITY} of one dish per order.`);
 
-    if (input.replaceCart) await tx.delete(cartItems).where(eq(cartItems.userId, caller.userId));
-    else if (replaces) await tx.delete(cartItems).where(mine(replaces));
+    if (input.replaceCart) await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
+    else if (replaces) await tx.delete(cartItems).where(line(replaces));
     await tx
       .insert(cartItems)
-      .values({ userId: caller.userId, dishId, quantity })
-      .onConflictDoUpdate({ target: [cartItems.userId, cartItems.dishId], set: { quantity } });
+      .values({ cartId: cart.id, dishId, quantity })
+      .onConflictDoUpdate({ target: [cartItems.cartId, cartItems.dishId], set: { quantity } });
     return finish();
   });
 }

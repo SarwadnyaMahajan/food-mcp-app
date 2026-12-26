@@ -1,9 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import type { City } from "@/core/constants";
 import { DomainError } from "@/core/errors";
 import type { Caller } from "@/core/tokens";
 import { getDb } from "@/db/client";
-import { profiles } from "@/db/schema";
+import { conversations, profiles } from "@/db/schema";
 import { getAuth } from "./auth";
 import { createRateLimiter } from "./rate-limit";
 
@@ -40,6 +41,14 @@ export function deviceName(userAgent: string | null): string {
 export async function loadProfile(userId: string) {
   const [row] = await (await getDb()).select().from(profiles).where(eq(profiles.userId, userId));
   return row;
+}
+
+/** The same person acting in one of their chats, which decides whose cart is used. Refuses a chat that is not theirs. */
+export async function inChat(caller: Caller, id: unknown): Promise<Caller> {
+  const chat = z.uuid().safeParse(id);
+  const found = chat.success && (await (await getDb()).$count(conversations, and(eq(conversations.id, chat.data), eq(conversations.userId, caller.userId))));
+  if (!chat.success || !found) throw new DomainError("NOT_FOUND", "That chat does not exist.", "Refresh the page and try again.");
+  return { ...caller, chatId: chat.data };
 }
 
 /** The signed-in user, in the same shape the MCP server uses. */

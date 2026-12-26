@@ -16,6 +16,7 @@ Start with these two. `/api/health` says the app is running. `/api/ready` says t
 | One reply was slow or odd | LangSmith, the trace with that chat id under `thread_id` | It shows which tool or model took the time |
 | No traces in LangSmith | Logs for `"source":"langsmith"` and its status | None: set `LANGSMITH_API_KEY` and redeploy. 401 or 403: wrong key, or an EU account without `LANGSMITH_ENDPOINT`. 429: the monthly allowance is used up. Each server tries again after an hour. Replies are not affected |
 | Logs with `"source":"redis"` | Upstash console | Nothing urgent: each server counts for itself |
+| "Your connection is slow. Still trying." | Does it happen on another network too? | Usually the visitor's network dropped a connection without telling the browser. The page tries again by itself, which can take about 20 seconds. If many people report it, check Vercel's status page |
 | Everyone was signed out | `BETTER_AUTH_SECRET` or `DATABASE_URL` changed | Expected once after a change |
 | A bad release | `npm run attack` and the audit table on `/attack-lab` | Vercel, Deployments, previous one, Promote. Database changes only ever add, so older code still runs |
 | The audit shows a number above zero | Read `src/audit/audit.ts` for the exact rule | Treat as serious. Roll back first, then find the order |

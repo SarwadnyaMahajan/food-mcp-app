@@ -262,7 +262,7 @@ aside.cart .bar { position: sticky; top: 0; z-index: 1; }
 .party circle { stroke: none; }
 .party path { fill: none; }
 .party i { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 3px; }
-.road { position: relative; height: 2.25rem; margin: .25rem 0; border-bottom: 3px dotted var(--line); }
+.road { overflow-x: clip; position: relative; height: 2.25rem; margin: .25rem 0; border-bottom: 3px dotted var(--line); }
 .road .done { position: absolute; inset: auto 0 -3px 0; height: 3px; background: var(--act); transform-origin: 0 50%; }
 .road .lane { position: absolute; inset: 0 38px -3px 0; display: flex; align-items: end; color: var(--link); }
 .steps li, .steps li::before { transition: color .4s, background-color .4s, border-color .4s; }

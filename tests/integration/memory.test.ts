@@ -6,6 +6,7 @@ import { createBreaker } from "@/server/breaker";
 import { runModel, type ModelUse, type Provider } from "@/agent/llm";
 import { summariseIfLong } from "@/agent/summary";
 import { viewCart } from "@/core/cart";
+import type { Caller } from "@/core/tokens";
 import type { Connection, Db } from "@/db/client";
 import { conversations, messages, orders } from "@/db/schema";
 import { newUser, seededDb } from "../helpers";
@@ -22,11 +23,11 @@ afterAll(() => connection.close());
 
 let n = 0;
 async function person(profile: object, providers: Provider[] = []) {
-  const user = await newUser(db, profile);
+  const user: Caller = await newUser(db, profile);
   let id: string | undefined;
   const send = async (text: string, use = providers) => {
     const events: ChatEvent[] = [];
-    id = await chat(db, user, { conversationId: id, text, clientMessageId: `memory-${++n}` }, { providers: use, breaker: createBreaker(), mayUseModel: async () => true }, (e) => events.push(e as ChatEvent));
+    id = user.chatId = await chat(db, user, { conversationId: id, text, clientMessageId: `memory-${++n}` }, { providers: use, breaker: createBreaker(), mayUseModel: async () => true }, (e) => events.push(e as ChatEvent));
     const of = <T extends ChatEvent["type"]>(type: T) => events.filter((e) => e.type === type) as Extract<ChatEvent, { type: T }>[];
     return { of, text: of("text").map((e) => e.text).join(" ") };
   };

@@ -127,15 +127,18 @@ describe("the whole journey over HTTP", () => {
     expect((await orderStream.GET(new Request(`${SITE}/x`, { headers: { cookie: stranger.cookie } }), { params: Promise.resolve({ id: order.order_id }) })).status).toBe(404);
     expect((await ask(stranger.cookie, "yes", id)).events.at(-1)).toMatchObject({ type: "error" });
   });
-  it("shares one cart with an outside assistant, and a new token turns off the old one", async () => {
+  it("an outside assistant has its own cart but sees the orders, and a new token turns off the old one", async () => {
     const { cookie } = await signUp();
     const make = async () => (await (await tokens.POST(req("/api/profile/token", "POST", {}, { cookie }))).json()).token as string;
     const { mcpClient } = await import("../helpers");
     const old = await make();
-    await ask(cookie, "masala dosa");
+    const id = (await ask(cookie, "masala dosa")).events[0].conversationId as string;
     const fresh = await make();
     const assistant = await mcpClient(mcp.POST, fresh);
-    expect((await assistant.call("view_cart")).data.empty).toBe(false);
+    expect((await assistant.call("view_cart")).data.empty).toBe(true);
+    await ask(cookie, "yes", id);
+    expect((await assistant.call("track_order")).data.status).toBe("PLACED");
+    await assistant.call("add_to_cart", { dish_id: "D0001" });
     expect(JSON.stringify(await assistant.call("preview_order"))).not.toContain("Secret Lane");
     expect((await mcp.POST(req("/mcp", "POST", {}, { authorization: `Bearer ${old}` }))).status).toBe(401);
     await tokens.DELETE(req("/api/profile/token", "DELETE", undefined, { cookie }));

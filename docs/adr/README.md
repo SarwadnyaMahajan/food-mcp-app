@@ -34,3 +34,6 @@ Free AI plans are the one thing that runs out when many people come at once, so 
 
 ## 11. LangSmith, with numbers only
 Logs show that something was slow; a trace shows which step. Notes are taken in memory and sent after the reply. We write them ourselves instead of using the automatic AI SDK tracing, because that would send every prompt, and most replies need no AI and would not appear at all. **The cost:** by default you see that a reply went wrong, but not its words. **Reconsider if** people can agree to share their chats, or we need alerts across many services.
+
+## 12. A cart for each chat, not for each person
+A new chat feels like a new order. With one cart per person, yesterday's dishes were still in it, and a dish from another restaurant was refused for no visible reason. Now each chat has its own cart, allergies mentioned in it and bill. **The cost:** a dish added from Claude no longer shows in the web cart, only once it is ordered. An allergy mentioned in one chat is not known in the next, so Genie says to add it to the profile, which always applies. **Reconsider if** people want to move dishes between chats.

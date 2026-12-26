@@ -37,7 +37,7 @@ export async function createEvalUser(db: Db, input: unknown): Promise<{ token: s
   return { token };
 }
 
-export type Caller = { userId: string; profile: Profile; /** Signed in with a look-only token. */ readOnly?: boolean };
+export type Caller = { userId: string; profile: Profile; /** Each chat has its own cart. Empty for an outside assistant. Always checked to be this user's chat. */ chatId?: string; /** Signed in with a look-only token. */ readOnly?: boolean };
 
 /** Returns null for any missing, malformed, expired or revoked token, without saying which. */
 export async function authenticate(db: Db, authorization: string | null): Promise<Caller | null> {

@@ -43,6 +43,13 @@
       "when": 1798273182149,
       "tag": "0005_token_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798286393965,
+      "tag": "0006_chat_carts",
+      "breakpoints": true
     }
   ]
 }

@@ -83,7 +83,7 @@ Limits and allergies always come from the state and the database. A wrong or poi
 
 ## Group orders
 
-A host shares a random link that works for 3 hours or until they order. A friend signs in, so we know what is safe for them too, and sees only dishes that suit **both** people. Dishes go into the host's normal cart through the same checks as any other. Because the cart changed, a bill the host saw earlier can no longer be confirmed. Friends have no way to place the order.
+A host shares a random link that works for 3 hours or until they order. A friend signs in, so we know what is safe for them too, and sees only dishes that suit **both** people. The link belongs to the chat it was started in. Dishes go into that chat's normal cart through the same checks as any other. Because the cart changed, a bill the host saw earlier can no longer be confirmed. Friends have no way to place the order.
 
 ## Data model
 
@@ -91,8 +91,9 @@ A host shares a random link that works for 3 hours or until they order. A friend
 erDiagram
   users ||--|| profiles : has
   users ||--o{ mcp_tokens : "signs in with"
-  users ||--|| carts : owns
-  carts ||--o{ cart_items : holds
+  users ||--o{ chat_carts : owns
+  conversations |o--o| chat_carts : "has its own"
+  chat_carts ||--o{ chat_cart_items : holds
   users ||--o{ confirmations : "is shown"
   confirmations ||--o| orders : "becomes at most one"
   orders ||--|{ order_items : contains
@@ -108,6 +109,7 @@ erDiagram
 ```
 
 - Every cart, order, chat and token belongs to one user, and that user id comes only from the token or session.
+- Each chat has its own cart, and outside assistants share one more, because they have no chat with us. The browser names the chat, and the server checks that it belongs to the signed-in person. The MCP tools have no such setting, so a model cannot reach another cart. The older `carts` and `cart_items` tables are unused and stay for one release, so that a rollback works.
 - An order keeps its own copy of names, prices, diet and avoided allergens, so later changes do not rewrite history.
 - The food dictionary (`concepts`) links dishes to ingredients and allergens. Only facts marked as certain may block a dish.
 - Order status is worked out from the clock when someone looks, and each step is stored with its due time. No background worker is needed.

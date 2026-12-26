@@ -49,7 +49,7 @@ function talk(user: Caller, deps: Partial<ChatDeps> = {}) {
   let conversationId: string | undefined;
   return async (text: string) => {
     const events: (ChatEvent | { type: "start"; conversationId: string } | { type: "error"; message: string })[] = [];
-    conversationId = await chat(db, user, { conversationId, text, clientMessageId: `extras-${++n}` }, { providers: [], breaker: createBreaker(), mayUseModel: async () => true, ...deps }, (e) => events.push(e));
+    conversationId = user.chatId = await chat(db, user, { conversationId, text, clientMessageId: `extras-${++n}` }, { providers: [], breaker: createBreaker(), mayUseModel: async () => true, ...deps }, (e) => events.push(e));
     const say = events.flatMap((e) => (e.type === "text" ? [e.text] : [])).join(" ");
     return { events, text: say, tools: events.flatMap((e) => (e.type === "tool" ? [e.name] : [])), options: events.flatMap((e) => (e.type === "options" ? e.dishes : [])), failed: events.some((e) => e.type === "error") };
   };
@@ -151,8 +151,9 @@ describe("your usual", () => {
     const all = await openMenu();
     const b = all.find((d) => d.restaurantId !== all[0]!.restaurantId)!;
     await pastOrder(me, [[all[0]!, 1]], daysAgo(3));
-    await addToCart(db, me, { dishId: b.id });
     const say = talk(me);
+    await say("hello");
+    await addToCart(db, me, { dishId: b.id });
     expect((await say("the usual")).text).toContain("Shall I empty it");
     expect(await inCart(me)).toEqual([[b.id, 1]]);
     await say("yes");
@@ -208,8 +209,9 @@ describe("a cart over the limit", () => {
   it("shows the bill once a higher limit is given, and adds nothing", async () => {
     const me = await newUser(db, { budget: 5000 });
     const d = (await openMenu()).find((x) => x.price > 150)!;
-    await addToCart(db, me, { dishId: d.id, quantity: 2 });
     const say = talk(me);
+    await say("hello");
+    await addToCart(db, me, { dishId: d.id, quantity: 2 });
     await say("nothing above that, under 200 please");
     await addToCart(db, me, { dishId: d.id, quantity: 2, mode: "set" });
     const before = await inCart(me);

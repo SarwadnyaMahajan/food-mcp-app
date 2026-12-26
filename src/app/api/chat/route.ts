@@ -58,10 +58,12 @@ export const GET = (req: Request) =>
       .orderBy(desc(conversations.lastActiveAt))
       .limit(1);
     if (asked && !latest) throw new DomainError("NOT_FOUND", "That chat does not exist.");
+    // Without a chat there is no cart yet. The first message starts both.
+    const here = latest && { ...caller, chatId: latest.id };
     const [history, cart, group, order] = await Promise.all([
       latest ? db.select({ id: messages.id, role: messages.role, text: messages.text, at: messages.createdAt }).from(messages).where(eq(messages.conversationId, latest.id)).orderBy(asc(messages.id)).limit(200) : [],
-      viewCart(db, caller),
-      myGroup(db, caller),
+      here ? viewCart(db, here) : null,
+      here ? myGroup(db, here) : null,
       trackOrder(db, caller).catch((err: unknown) => {
         if (err instanceof DomainError && err.code === "NOT_FOUND") return null;
         throw err;
