@@ -11,15 +11,16 @@ import { CartPanel } from "./CartPanel";
 import { allergenLabel, dietLabel } from "./choices";
 import { ChatList, type ChatSummary } from "./ChatList";
 import type { Group } from "./GroupBox";
-import { Avatar, BackIcon, BagIcon, BinIcon, MicIcon, SendIcon } from "./icons";
+import { Avatar, BackIcon, BagIcon, BinIcon, HelpIcon, MicIcon, SendIcon } from "./icons";
 import { Wave } from "./koko/Wave";
 import { isNew, Message, type Turn } from "./Message";
-import { rupees, statusLabel } from "./order";
+import { newsFrom, orderLabel, rupees, statusLabel } from "./order";
 import { dayLabel } from "./time";
 import { createSpeaker, useMic, type Speaker } from "./voice";
 
 type StreamEvent = ChatEvent | { type: "start"; conversationId: string } | { type: "error"; message: string };
-type Saved = { conversation_id: string | null; messages: { id: number; role: "user" | "assistant"; text: string; at: string }[]; cart: Cart | null; group: Group | null; order: Order | null; voice: boolean };
+type Saved = { conversation_id: string | null; messages: { id: number; role: "user" | "assistant" | "care"; text: string; at: string }[]; cart: Cart | null; group: Group | null; order: Order | null; waiting_for_care: boolean; voice: boolean };
+type Care = { answers: { id: number; text: string; at: string }[]; waiting: boolean };
 type Ideas = { meal: string; usual: { restaurant: string; items: string[] } | null; dishes: { name: string; price: number; eta_minutes: number }[] };
 
 const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Kuch meetha dikhao", "मुझे पनीर चाहिए"];
@@ -44,6 +45,8 @@ export function Chat({ name, diet, allergens }: ChatProps) {
   /** What a narrow screen shows. Wide screens show everything. */
   const [view, setView] = useState<"chat" | "list" | "cart">("chat");
   const [group, setGroup] = useState<Group | null>(null);
+  /** A help ticket from this chat is open, so a person may answer here. */
+  const [waiting, setWaiting] = useState(false);
   const [voice, setVoice] = useState(false);
   const [ideas, setIdeas] = useState<Ideas | null>(null);
   const [seconds, setSeconds] = useState(0);
@@ -64,6 +67,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
         setCart(d.cart);
         setOrder(d.order);
         setGroup(d.group);
+        setWaiting(d.waiting_for_care);
         setVoice(d.voice && !!navigator.mediaDevices && typeof MediaRecorder !== "undefined");
       })
       .catch((err: Error) => setNotice(err.message))
@@ -105,22 +109,47 @@ export function Chat({ name, diet, allergens }: ChatProps) {
     return () => clearInterval(timer);
   }, [code, current]);
 
+  useEffect(() => {
+    if (!waiting || !current) return;
+    const ask = () => {
+      if (document.hidden || busyNow.current) return;
+      api<Care>(`/api/care?chat=${current}`).then((d) => {
+        if (conversation.current !== current) return;
+        setTurns((all) => {
+          const seen = new Set(all.map((t) => t.id.replace(/^care-/, "")));
+          const fresh = d.answers.filter((a) => !seen.has(String(a.id)));
+          return fresh.length ? [...all, ...fresh.map((a) => ({ id: `care-${a.id}`, role: "care" as const, text: a.text, at: a.at }))] : all;
+        });
+        if (!d.waiting) setWaiting(false);
+      }, () => {});
+    };
+    const timer = setInterval(ask, 15_000);
+    document.addEventListener("visibilitychange", ask);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", ask); };
+  }, [waiting, current]);
+
   const orderId = order && !finished(order) ? order.order_id : null;
+  const from = order ? newsFrom(order) : 0;
   useEffect(() => { status.current = order?.status ?? null; }, [order]);
   useEffect(() => {
     if (!orderId) return;
-    const source = new EventSource(`/api/orders/${orderId}/stream`);
-    source.onmessage = (e) => {
-      const next = JSON.parse(e.data) as Order;
-      if (status.current && next.status !== status.current) {
-        // News about the order arrives in the chat, like a message.
-        setTurns((t) => (t.length ? [...t, { id: `${next.order_id}-${next.status}`, role: "note", at: Date.now(), text: `${next.restaurant.name}: ${statusLabel(next.status).toLowerCase()}` }] : t));
-      }
-      status.current = next.status;
-      setOrder(next);
+    let source: EventSource | undefined;
+    const listen = () => {
+      source = new EventSource(`/api/orders/${orderId}/stream`);
+      source.onmessage = (e) => {
+        const next = JSON.parse(e.data) as Order;
+        if (status.current && next.status !== status.current) {
+          // News about the order arrives in the chat, like a message.
+          setTurns((t) => (t.length ? [...t, { id: `${next.order_id}-${next.status}`, role: "note", at: Date.now(), text: `${next.restaurant.name}: ${statusLabel(next.status).toLowerCase()}` }] : t));
+        }
+        status.current = next.status;
+        setOrder(next);
+      };
     };
-    return () => source.close();
-  }, [orderId]);
+    // An order for tonight has no news before tonight.
+    const timer = setTimeout(listen, Math.max(0, from - Date.now()));
+    return () => { clearTimeout(timer); source?.close(); };
+  }, [orderId, from]);
 
   const send = useCallback(async (text: string, spoken = false) => {
     const id = crypto.randomUUID();
@@ -157,6 +186,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
         void party(); // so it is ready when the order is placed
       }
       else if (e.type === "allergies") setAvoid(e.allergens);
+      else if (e.type === "care") setWaiting(true);
       else if (e.type === "cart") setCart(e.cart);
       else if (e.type === "order") {
         status.current = e.order.status;
@@ -241,6 +271,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
     // A new chat starts a new order. The old chat keeps its cart, and an order on its way stays in view.
     setCart(null);
     setGroup(null);
+    setWaiting(false);
     setNotice("");
     setView("chat");
     input.current?.focus();
@@ -257,7 +288,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
     }
   }
 
-  const last = turns.findLast((t) => t.role !== "note")?.id;
+  const last = turns.findLast((t) => t.role !== "note" && t.role !== "care")?.id;
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   const thinking = busy && turns.at(-1)?.role === "assistant" && !turns.at(-1)?.text;
 
@@ -269,13 +300,14 @@ export function Chat({ name, diet, allergens }: ChatProps) {
           <button className="icon back" aria-label="All chats" onClick={() => setView("list")}><BackIcon /></button>
           <Avatar />
           <div className="who"><b>Genie</b><span>{thinking ? "typing…" : recording ? "listening…" : "online"}</span></div>
+          <button className="icon" aria-label="Get help with an order" title="Get help" disabled={busy} onClick={() => void send("Help with my order")}><HelpIcon /></button>
           <button className="icon bag" aria-label={`Open the cart, ${count} ${count === 1 ? "item" : "items"}, ${rupees(cart?.total ?? 0)}`} onClick={() => setView("cart")}>
             <BagIcon />{count > 0 && <m.span key={count} className="count num" initial={{ scale: 1.5 }} animate={{ scale: 1 }}>{count}</m.span>}
           </button>
         </header>
         <AnimatePresence initial={false}>
           {order && !finished(order) && (
-            <m.button key="pinned" className="pinned" initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} onClick={() => setView("cart")}><b>{statusLabel(order.status)}</b><span>{order.restaurant.name}, <span className="num">{rupees(order.total)}</span></span></m.button>
+            <m.button key="pinned" className="pinned" initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} onClick={() => setView("cart")}><b>{orderLabel(order)}</b><span>{order.restaurant.name}, <span className="num">{rupees(order.total)}</span></span></m.button>
           )}
         </AnimatePresence>
         <div className="log">
@@ -327,7 +359,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
           {recording && <p className="muted mic-note">ElevenLabs turns your voice into text, and we do not keep the recording.</p>}
         </div>
       </main>
-      <CartPanel chat={current} cart={cart} order={order} group={group} busy={busy} onClose={() => setView("chat")} onQuantity={setQuantity} onCheck={() => void send("checkout")} onGroup={setGroup} onAddress={() => setBook("look")} onNote={(note) => void send(note ? `Note for the chef: ${note}` : "Remove the note")} />
+      <CartPanel chat={current} cart={cart} order={order} group={group} busy={busy} onClose={() => setView("chat")} onQuantity={setQuantity} onCheck={() => void send("checkout")} onGroup={setGroup} onAddress={() => setBook("look")} onNote={(note) => void send(note ? `Note for the chef: ${note}` : "Remove the note")} onSend={(text) => { setView("chat"); void send(text); }} />
       {book && <AddressDialog adding={book === "add"} onClose={() => setBook(null)} onUse={(label) => void send(`Deliver to ${label}`)} />}
     </div>
   );

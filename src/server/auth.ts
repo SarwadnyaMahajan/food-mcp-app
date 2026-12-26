@@ -2,8 +2,11 @@ import { hkdfSync } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { and, desc, eq, inArray } from "drizzle-orm";
+import { after } from "next/server";
+import { revokeTokens } from "@/core/tokens";
 import { getDb, type Db } from "@/db/client";
 import * as schema from "@/db/schema";
+import { mailOn, sendMail } from "./mail";
 
 /** Uses BETTER_AUTH_SECRET, or a key derived from the database URL, which is itself secret. */
 function authSecret(): string {
@@ -29,7 +32,27 @@ export const createAuth = (db: Db) =>
     baseURL: siteUrl(),
     secret: authSecret(),
     database: drizzleAdapter(db, { provider: "pg", schema, usePlural: true, transaction: true }),
-    emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128 },
+    emailAndPassword: {
+      enabled: true, minPasswordLength: 8, maxPasswordLength: 128,
+      resetPasswordTokenExpiresIn: 30 * 60,
+      // Whoever knew the old password is out everywhere, connected assistants included.
+      revokeSessionsOnPasswordReset: true,
+      onPasswordReset: async ({ user }) => revokeTokens(db, user.id),
+      ...(mailOn() && {
+        sendResetPassword: ({ user, token }: { user: { email: string }; token: string }) =>
+          sendMail(user.email, "Your new Twiggy password", `Someone asked for a new password for this address. If it was you, open this link within 30 minutes:\n\n${siteUrl()}/reset?token=${encodeURIComponent(token)}\n\nIf it was not you, ignore this email. Your password stays the same.`),
+      }),
+    },
+    ...(mailOn() && {
+      emailVerification: {
+        sendOnSignUp: true,
+        expiresIn: 86_400,
+        sendVerificationEmail: ({ user, url }: { user: { email: string }; url: string }) =>
+          sendMail(user.email, "Confirm your email for Twiggy", `Open this link to confirm your email address:\n\n${url}\n\nIf you did not sign up for Twiggy Genie, ignore this email.`),
+      },
+    }),
+    // The reply does not wait for the mail server, so its speed cannot show whether an address has an account.
+    advanced: { backgroundTasks: { handler: (work) => { try { after(() => work); } catch { void work; } } } },
     session: { expiresIn: 7 * 86_400, updateAge: 86_400 },
     databaseHooks: { session: { create: { after: async (s) => { await dropOldest(db, s.userId).catch(() => console.error("old sessions were not removed")); } } } },
     // These would hand every session token to the page. /api/sessions does the same job without them.

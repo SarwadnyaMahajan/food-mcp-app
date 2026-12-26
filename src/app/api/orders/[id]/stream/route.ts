@@ -9,6 +9,8 @@ export const maxDuration = 300;
 /** The next step is known in advance, so the database is asked when it is due. In between, only a cancellation can change anything. */
 const LONGEST_MS = 15_000;
 const SHORTEST_MS = 250;
+/** An order planned for later has no news until then, so no connection stays open for it. */
+const TOO_EARLY_MS = 5 * 60_000;
 
 /** Pushes each status change until the order is finished or the browser leaves. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
@@ -22,6 +24,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   } catch (err) {
     return respond(() => Promise.reject(err));
   }
+
+  // 204 tells the browser not to reconnect. The page opens a new stream when the kitchen is about to start.
+  if ((msToNextStep(first) ?? 0) > TOO_EARLY_MS) return new Response(null, { status: 204 });
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({

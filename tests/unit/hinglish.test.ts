@@ -142,6 +142,45 @@ I will tell the chef: "no onions and less oil". A note alone is not safe enough,
 Okay, no note for the chef. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
 That is too long for a note. Please use at most 140 characters.
 From now on I leave out every dish with peanut and dairy. I saved the allergy in your profile, so you never have to tell me again. What would you like to eat?
+There is no phone line in this demo, but you can tell me here, by typing or speaking. What went wrong with your order from Dosa Junction 7?
+You have no orders yet, so there is nothing to fix. What would you like to eat?
+I am sorry about that. I opened help ticket HELP-7K2M9QAB for your order from Dosa Junction 7. This is a demo, so no person will answer it.
+I am sorry about that. I opened help ticket HELP-7K2M9QAB. This is a demo, so no person will answer it.
+Please do not eat any more of it. If anyone feels unwell, call 112 now. This is already in help ticket HELP-7K2M9QAB.
+No money moves in this demo, so nothing was charged and there is nothing to pay back. This is already in help ticket HELP-7K2M9QAB.
+That order was cancelled, so there is nothing to fix.
+That order was cancelled, so there is nothing to rate.
+Your order arrived after 4 min, and we said about 18.
+Your order is not late yet. We said about 18 minutes, and 3 min passed.
+Your order has not arrived yet. Tell me once you have it.
+You can rate your order once it has arrived.
+Write "help:" and then what happened, for example "help: the rider was rude".
+You have no help tickets.
+How was your order from Dosa Junction 7?
+Thank you! You gave Dosa Junction 7 5 of 5. To say more, write "feedback:" and then your words.
+Thank you, I saved your feedback about Dosa Junction 7.
+I am sorry it was not better. You gave Dosa Junction 7 2 of 5. I will show this dish last from now on. What went wrong?
+I am sorry about that. I opened help ticket HELP-7K2M9QAB for your order from Dosa Junction 7. If our care team answers, you will see it in this chat.
+2 × Masala Dosa and 1 × Idli for ₹544, arriving today at 8:00 pm. Checked for you and Mom. Shall I place it?
+Done! Your order from Dosa Co 25 is placed. Order TW-AB23CD45EF, ₹296, arriving tomorrow at 1:30 pm.
+Your order from Dosa Co 25 is planned. It arrives 28 Dec at 1:30 pm.
+Your order is not late yet. It should arrive tomorrow at 1:00 pm.
+Your order arrived by the time you chose.
+1 × Idli for ₹120, in about 20 minutes. It can no longer arrive today at 8:00 pm, so it comes as soon as possible. Shall I place it?
+Okay, for tomorrow at 1:00 pm. What would you like to eat?
+The time you gave, today at 9:00 am, has passed. Give me another time, or say "checkout" to go on without one.
+Okay, as soon as possible. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
+When should it arrive? You can also say a time, such as "tomorrow at 1 pm".
+I can plan an order up to 2 days ahead. Give me another time, or say "checkout" to go on without one.
+Dosa Co 25 is closed then. It is open from 10:00 am to 11:00 pm. Give me another time, or say "checkout" to go on without one.
+That is too soon. The food needs about 25 minutes. Give me another time, or say "checkout" to go on without one.
+Your order from Dosa Co 25 is cancelled. A dish no longer fits the diet and allergies you saved.
+I cancelled your planned order from Dosa Co 25, because it no longer fits.
+Okay, this order is checked for you and Mom. What would you like to eat?
+Okay, this order is only for you. What would you like to eat?
+From now on I leave out every dish with peanut. It is on Mom's card now, so next time just say "for Mom". What would you like to eat?
+Your last order from Dosa Co 25 again. I added Masala Dosa. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
+Your last order from Dosa Co 25 again. I found no raita there that fits. I did not understand "purple", so I changed nothing there. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
 How would you like to pay?
 Okay, cash on delivery. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?
 Okay, UPI. This is a demo, so the QR code takes no money. 1 × Idli for ₹120, in about 20 minutes. Shall I place it?

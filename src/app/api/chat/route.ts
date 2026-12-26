@@ -8,6 +8,7 @@ import { viewCart } from "@/core/cart";
 import { DomainError } from "@/core/errors";
 import { myGroup } from "@/core/groups";
 import { trackOrder } from "@/core/orders";
+import { waitsForCare } from "@/core/support";
 import { getDb } from "@/db/client";
 import { conversations, messages } from "@/db/schema";
 import { cleanUpDaily } from "@/server/cleanup";
@@ -60,7 +61,7 @@ export const GET = (req: Request) =>
     if (asked && !latest) throw new DomainError("NOT_FOUND", "That chat does not exist.");
     // Without a chat there is no cart yet. The first message starts both.
     const here = latest && { ...caller, chatId: latest.id };
-    const [history, cart, group, order] = await Promise.all([
+    const [history, cart, group, order, waiting] = await Promise.all([
       latest ? db.select({ id: messages.id, role: messages.role, text: messages.text, at: messages.createdAt }).from(messages).where(eq(messages.conversationId, latest.id)).orderBy(asc(messages.id)).limit(200) : [],
       here ? viewCart(db, here) : null,
       here ? myGroup(db, here) : null,
@@ -68,9 +69,10 @@ export const GET = (req: Request) =>
         if (err instanceof DomainError && err.code === "NOT_FOUND") return null;
         throw err;
       }),
+      latest ? waitsForCare(db, latest.id) : false,
     ]);
     const active = order && order.status !== "DELIVERED" && order.status !== "CANCELLED" ? order : null;
-    return { conversation_id: latest?.id ?? null, messages: history, cart, group, order: active, voice: voiceReady() && !(await isOff("voice")) };
+    return { conversation_id: latest?.id ?? null, messages: history, cart, group, order: active, waiting_for_care: waiting, voice: voiceReady() && !(await isOff("voice")) };
   });
 
 /** Streams one JSON event per line. */

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ATTACKS } from "@/attacks/attacks";
 import { getAuth } from "@/server/auth";
 import { loadProfile } from "@/server/session";
+import { mailOn } from "@/server/mail";
 import { AuthForm } from "@/ui/AuthForm";
 import { ChatScreen } from "@/ui/ChatScreen";
 import { Film } from "@/ui/Film";
@@ -23,7 +24,7 @@ export default async function Home() {
           <Sample />
           <div className="more"><Film /><Link href="/attack-lab">Watch it hold off {ATTACKS.length} attacks</Link></div>
         </section>
-        <main className="door"><AuthForm /></main>
+        <main className="door"><AuthForm mail={mailOn()} /></main>
       </div>
     );
   }

@@ -13,8 +13,36 @@ const STATUS: Record<string, string> = { placed: "place ho gaya hai", accepted: 
 const BY: Record<string, string> = { "less spicy": "kam teekha", spicier: "zyada teekha", cheaper: "sasta", faster: "jaldi aane wala" };
 const reasons = (text: string) => and(text).replace(/under (₹\d+)/, "$1 ke andar").replace(/within (\d+) minutes/, "$1 minute mein").replace("at that spice level", "utna teekha").replace("with that rating", "us rating ka");
 
+const AT = "((?:today|tomorrow|\\d{1,2} [A-Z][a-z]{2}) at \\d{1,2}:\\d{2} [ap]m)";
+const at = (label = "") => label.replace("today at", "aaj").replace("tomorrow at", "kal").replace(" at ", " ko ");
+
 type Row = [RegExp, string | ((...found: string[]) => string)];
 const ROWS: Row[] = [
+  // Planned for later. Before the bill, because the time is part of its sentence.
+  [new RegExp(` for (₹[\\d,]+), arriving ${AT}\\.`, "g"), (_, total, when) => `, ${total}, ${at(when)} pahunchega.`],
+  [new RegExp(`Done! Your order from (.+?) is placed\\. Order (\\S+), (₹[\\d,]+), arriving ${AT}\\.`, "g"), (_, place, id, total, when) => `Ho gaya! ${place} se aapka order place ho gaya. Order ${id}, ${total}, ${at(when)} pahunchega.`],
+  [new RegExp(`Your order from (.+?) is planned\\. It arrives ${AT}\\.`, "g"), (_, place, when) => `${place} se aapka order plan ho gaya hai. ${cap(at(when))} pahunchega.`],
+  [new RegExp(`Your order is not late yet\\. It should arrive ${AT}\\.`, "g"), (_, when) => `Order abhi late nahi hai. ${cap(at(when))} pahunchna hai.`],
+  [/Your order arrived by the time you chose\./g, "Order aapke chune hue time par pahunch gaya tha."],
+  [new RegExp(`It can no longer arrive ${AT}, so it comes as soon as possible\\.`, "g"), (_, when) => `${cap(at(when))} ab nahi ho sakta, isliye jaldi se jaldi pahunchega.`],
+  [new RegExp(`Okay, for ${AT}\\.`, "g"), (_, when) => `Theek hai, ${at(when)}.`],
+  [new RegExp(`The time you gave, ${AT}, has passed\\.`, "g"), (_, when) => `Aapka diya hua time, ${at(when)}, nikal gaya.`],
+  [/Okay, as soon as possible\./g, "Theek hai, jaldi se jaldi."],
+  [/When should it arrive\? You can also say a time, such as (".*?")\./g, "Kab pahunchna chahiye? Time bol bhi sakte hain, jaise $1."],
+  [/I can plan an order up to (\d+) days ahead\./g, "Order $1 din pehle tak plan ho sakta hai."],
+  [/([^.]+?) is closed then\. It is open from (\d{1,2}:\d{2} [ap]m) to (\d{1,2}:\d{2} [ap]m)\./g, "$1 us time band hai. $2 se $3 tak khula hai."],
+  [/That is too soon\. The food needs about (\d+) minutes\./g, "Itni jaldi nahi ho payega. Khane mein lagbhag $1 minute lagte hain."],
+  [/Give me another time, or say "checkout" to go on without one\./g, 'Koi aur time bataiye, ya aage badhne ke liye "checkout" boliye.'],
+  [/A dish no longer fits the diet and allergies you saved\./g, "Ek dish ab aapki save ki hui diet ya allergy ke hisaab se sahi nahi hai."],
+  [/I cancelled your planned order from (.+?), because it no longer fits\./g, (_, places) => `${and(places!)} ka plan kiya hua order cancel kar diya, kyunki ab woh sahi nahi baithta.`],
+  // Family cards, and the last order with changes
+  [/Checked for you and (.+?)\./g, (_, names) => `Aapke aur ${and(names!)} ke liye check kiya.`],
+  [/Okay, this order is checked for you and (.+?)\./g, (_, names) => `Theek hai, yeh order aapke aur ${and(names!)} ke liye check hoga.`],
+  [/Okay, this order is only for you\./g, "Theek hai, yeh order sirf aapke liye hai."],
+  [/It is on (.+?)'s card now, so next time just say (".*?")\./g, "Yeh $1 ke card par likh diya, agli baar bas $2 boliye."],
+  [/I found no (.+?) there that fits\./g, "Wahan aapke liye $1 nahi mila."],
+  [/I added (.+?)\. (?=\d+ × |I |$)/g, "$1 daal diya. "],
+  [/I did not understand (".*?"), so I changed nothing there\./g, "$1 samajh nahi aaya, isliye wahan kuch nahi badla."],
   // The bill
   [/ and (?=\d+ × )/g, " aur "],
   [/ for (₹[\d,]+), in about (\d+) minutes\./g, ", $1, lagbhag $2 minute mein."],
@@ -137,6 +165,29 @@ const ROWS: Row[] = [
   // Small talk and questions
   [/Hi, I am Genie\. Tell me what you feel like eating, for example "something spicy under 300 in 30 minutes", and I will find dishes that are safe for you\./g, 'Namaste, main Genie hoon. Bataiye kya khane ka mann hai, jaise "kuch teekha 300 ke andar, 30 minute mein", aur aapke liye safe dishes mil jayengi.'],
   [/Happy to help! What are you in the mood for: something spicy, a biryani, a light meal or a dessert\? You can add a budget too\./g, "Zaroor! Kya khane ka mann hai: kuch teekha, biryani, halka khana ya meetha? Budget bhi bata sakte hain."],
+  // Customer care and ratings
+  [/There is no phone line in this demo, but you can tell me here, by typing or speaking\./g, "Is demo mein phone line nahi hai, par aap yahin likh kar ya bol kar bata sakte hain."],
+  [/What went wrong with your order from (.+?)\?/g, "$1 wale order mein kya gadbad hui?"],
+  [/You have no orders yet, so there is nothing to fix\./g, "Abhi tak aapka koi order nahi hai, to theek karne ko kuch nahi."],
+  [/I am sorry about that\. I opened help ticket (\S+?)(?: for your order from (.+?))?\. This is a demo, so no person will answer it\./g, (_, id, place) => `Iske liye maaf kijiye. ${place ? `${place} wale order ke liye ` : ""}help ticket ${id} bana diya. Yeh demo hai, isliye koi insaan jawab nahi dega.`],
+  [/I am sorry about that\. I opened help ticket (\S+?)(?: for your order from (.+?))?\. If our care team answers, you will see it in this chat\./g, (_, id, place) => `Iske liye maaf kijiye. ${place ? `${place} wale order ke liye ` : ""}help ticket ${id} bana diya. Hamari care team ka jawab isi chat mein dikhega.`],
+  [/This is already in help ticket (\S+?)\./g, "Yeh pehle se help ticket $1 mein hai."],
+  [/Please do not eat any more of it\. If anyone feels unwell, call 112 now\./g, "Ise aur mat khaiye. Kisi ki tabiyat kharab lage to abhi 112 par call kijiye."],
+  [/No money moves in this demo, so nothing was charged and there is nothing to pay back\./g, "Is demo mein paisa nahi katta, isliye wapas karne ko kuch nahi hai."],
+  [/That order was cancelled, so there is nothing to (?:fix|rate)\./g, "Woh order cancel ho gaya tha, isliye ab kuch karna nahi hai."],
+  [/Your order arrived after (\d+) min, and we said about (\d+)\./g, "Order $1 minute mein pahuncha, aur humne lagbhag $2 kaha tha."],
+  [/Your order is not late yet\. We said about (\d+) minutes, and (\d+) min passed\./g, "Order abhi late nahi hai. Humne lagbhag $1 minute kaha tha, aur $2 minute hue hain."],
+  [/Your order has not arrived yet\. Tell me once you have it\./g, "Order abhi pahuncha nahi hai. Mil jaye to bataiye."],
+  [/You can rate your order once it has arrived\./g, "Order pahunchne ke baad rating de sakte hain."],
+  [/Write "help:" and then what happened, for example ("help: .+?")\./g, "\"help:\" likhiye aur phir kya hua, jaise $1."],
+  [/You have no help tickets\./g, "Aapka koi help ticket nahi hai."],
+  [/The latest answer: "/g, 'Sabse naya jawab: "'],
+  [/Your help tickets: (.+?)\.(?= Sabse|$)/g, "Aapke help tickets: $1."],
+  [/How was your order from (.+?)\?/g, "$1 ka order kaisa laga?"],
+  [/Thank you! You gave (.+?) (\d) of 5\./g, "Shukriya! Aapne $1 ko 5 mein se $2 diye."],
+  [/To say more, write "feedback:" and then your words\./g, "Aur kuch kehna ho to \"feedback:\" likh kar bataiye."],
+  [/Thank you, I saved your feedback about (.+?)\./g, "Shukriya, $1 ke baare mein aapka feedback save ho gaya."],
+  [/I am sorry it was not better\. You gave (.+?) (\d) of 5\. I will show (this dish|these dishes) last from now on\. What went wrong\?/g, (_, place, stars, what) => `Maaf kijiye, accha nahi laga. Aapne ${place} ko 5 mein se ${stars} diye. Ab se ${what === "this dish" ? "yeh dish" : "yeh dishes"} sabse baad mein dikhegi. Kya gadbad hui?`],
   // Paying and offers
   [/How would you like to pay\?/g, "Kaise pay karna hai?"],
   [/Okay, cash on delivery\./g, "Theek hai, cash on delivery."],

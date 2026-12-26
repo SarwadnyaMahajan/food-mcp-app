@@ -195,7 +195,7 @@ describe("small things that add up", () => {
     expect(reads).toBe(3);
   });
   it("knows when an order's next step is due", () => {
-    const at = (status: string, seconds: number) => msToNextStep({ status: status as never, placed_at: new Date(0).toISOString() }, seconds * 1000);
+    const at = (status: string, seconds: number) => msToNextStep({ deliver_at: null, status: status as never, placed_at: new Date(0).toISOString() }, seconds * 1000);
     expect([at("PLACED", 0), at("ACCEPTED", 30), at("OUT_FOR_DELIVERY", 239), at("OUT_FOR_DELIVERY", 300), at("DELIVERED", 1), at("CANCELLED", 1)]).toEqual([20_000, 45_000, 1_000, 0, null, null]);
   });
   it("says it is busy when no database connection is free, also when the error is wrapped", async () => {

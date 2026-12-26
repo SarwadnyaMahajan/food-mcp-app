@@ -97,12 +97,12 @@ describe("MCP access", () => {
     const { client, call } = await mcpClient(mcp.POST, await make({ read_only: true }));
     expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(["get_menu", "search_restaurants", "track_order", "view_cart"]);
     expect((await call("search_restaurants", { query: "masala dosa" })).isError).toBe(false);
-    for (const [name, args] of [["add_to_cart", { dish_id: "D0001" }], ["preview_order", {}], ["place_order", { confirmation_id: "cnf_x" }], ["cancel_order", { order_id: "TW-1" }]] as const) {
+    for (const [name, args] of [["add_to_cart", { dish_id: "D0001" }], ["preview_order", {}], ["place_order", { confirmation_id: "cnf_x" }], ["cancel_order", { order_id: "TW-1" }], ["contact_support", { topic: "other" }], ["rate_order", { stars: 5 }]] as const) {
       expect(await call(name, args).then((r) => r.isError, () => true)).toBe(true);
     }
     expect((await call("view_cart")).data.empty).toBe(true);
     const full = await mcpClient(mcp.POST, await make({}));
-    expect((await full.client.listTools()).tools).toHaveLength(8);
+    expect((await full.client.listTools()).tools).toHaveLength(10);
     expect((await tokens.POST(req("/api/profile/token", "POST", { read_only: "yes" }, { cookie }))).status).toBe(400);
   });
   it("turns away web pages from other sites before reading their token", async () => {
@@ -116,7 +116,7 @@ describe("MCP access", () => {
     // A quiet change to a tool's description can mislead every connected assistant, so it has to be made on purpose, here.
     const { client } = await mcpClient(mcp.POST, (await newUser(db)).token);
     const text = JSON.stringify((await client.listTools()).tools.map((t) => [t.name, t.description, t.inputSchema, t.annotations]));
-    expect(createHash("sha256").update(text).digest("hex")).toMatchInlineSnapshot(`"db599ea22d03a718d865cea1d792e488cd255356debf75171c27c3b92bc4fe46"`);
+    expect(createHash("sha256").update(text).digest("hex")).toMatchInlineSnapshot(`"357112e006aec36520d617028f158d695ea2370005833430408926aad3b9f7fe"`);
   });
   it("pauses ordering without losing the cart or the confirmation", async () => {
     const me = await newUser(db);

@@ -49,3 +49,15 @@ Real food apps let Claude sign in instead of asking people to copy a token, and 
 
 ## 16. Paying is a clear demo
 There is no real kitchen, so taking money would be wrong. The UPI code holds a sentence, not a payment address, so no app can pay it by accident. Offers are two fixed rules in code, and one is used only when someone asks, so a normal total never changes. **Reconsider if** a payment provider is added. The order should then wait for the provider's own message, never for a person saying "paid".
+
+## 17. Two more tools, next to the eight
+The brief fixes eight tool names, and those stay exactly as they are. Complaints and ratings did not fit any of them: hiding a ticket inside `track_order` would make a tool that only reads also write. So there are two new ones. Code asks what went wrong and checks the claim against the order. **The cost:** two more tools for an assistant to choose from, and without a care desk nobody answers, which Genie says each time.
+
+## 18. The care desk opens with a secret
+Tickets are other people's problems, and we cannot prove who owns an email address, so a list of staff emails would not be safe. The operator sets one long secret instead, and without it the page does not exist. **The cost:** we do not know which person answered. **Reconsider if** more than one or two people answer tickets. Then each needs an own account with a second factor.
+
+## 19. Planned orders are ordinary orders with a time
+An order for 8 pm is placed at once, after the same bill and the same yes, and the kitchen starts when it is due. Status is worked out when somebody looks, so nothing has to run at 8 pm, which the free hosting could not promise. A saved allergy or diet checks waiting orders right away. **The cost:** the price is fixed when it is placed. **Reconsider if** a real kitchen has to be told at the right moment. That needs a scheduler.
+
+## 20. Family cards only add rules
+A meal for Mom follows her card and the account's own rules together, even when only she eats it. That can hide a dish that would be fine for her, but nobody has to work out whose rules win, and a mistake can only make the choice smaller. Cards accept only allergens we have data on.

@@ -55,6 +55,21 @@ export const addresses = pgTable(
   (t) => [index("addresses_user_idx").on(t.userId)],
 );
 
+/** People someone often orders for, with what they must not eat. The name is all an assistant or a tool may see. */
+export const people = pgTable(
+  "people",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Empty means that they eat what the account's owner eats. */
+    diet: text("diet", { enum: ["veg", "jain", "eggetarian", "nonveg"] }),
+    allergens: text("allergens").array().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("people_user_name_unique").on(t.userId, sql`lower(${t.name})`)],
+);
+
 /** The next three tables belong to Better Auth. */
 export const sessions = pgTable(
   "sessions",
@@ -251,6 +266,10 @@ export const carts = pgTable(
     payment: text("payment").notNull().default("cash"),
     /** Empty unless the person asked for an offer. */
     offerCode: text("offer_code").notNull().default(""),
+    /** When it should arrive. Empty means as soon as possible. */
+    deliverAt: timestamp("deliver_at", { withTimezone: true }),
+    /** Ids of saved people who eat this too. Their cards count on top of the profile. */
+    forPeople: text("for_people").array().notNull().default(sql`'{}'::text[]`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("chat_carts_user_idx").on(t.userId), index("chat_carts_conversation_idx").on(t.chatId)],
@@ -298,6 +317,8 @@ export type Snapshot = {
   /** Both missing on bills from before the payment step. */
   payment?: string;
   discount?: number;
+  /** Missing when it comes as soon as possible. */
+  deliverAt?: string;
   etaMinutes: number;
   items: { dishId: string; name: string; unitPrice: number; quantity: number }[];
 };
@@ -342,11 +363,51 @@ export const orders = pgTable(
     etaMinutes: integer("eta_minutes").notNull(),
     status: text("status", { enum: ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] }).notNull(),
     placedAt: timestamp("placed_at", { withTimezone: true }).notNull(),
+    /** Empty means as soon as possible. */
+    deliverAt: timestamp("deliver_at", { withTimezone: true }),
+    /** Names of the saved people it was checked for. */
+    forPeople: text("for_people").array().notNull().default(sql`'{}'::text[]`),
+    /** Set only when we cancelled it ourselves. */
+    cancelReason: text("cancel_reason").notNull().default(""),
     /** The rules this order was placed under, for the safety audit. Empty on orders older than the audit. */
     diet: text("diet"),
     avoided: text("avoided").array(),
   },
   (t) => [uniqueIndex("orders_confirmation_unique").on(t.confirmationHash), index("orders_user_placed_idx").on(t.userId, t.placedAt)],
+);
+
+/** A problem someone told us about. One per order and kind of problem. */
+export const tickets = pgTable(
+  "tickets",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    orderId: text("order_id").references(() => orders.id, { onDelete: "cascade" }),
+    topic: text("topic", { enum: ["missing_item", "wrong_item", "late", "quality", "allergy", "payment", "other"] }).notNull(),
+    /** Their own words, already masked. For the care team only. */
+    message: text("message").notNull().default(""),
+    status: text("status", { enum: ["open", "closed"] }).notNull().default("open"),
+    /** The chat it came from, so the answer can appear there. Empty for outside assistants. */
+    conversationId: text("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+    /** The care team's latest answer. */
+    reply: text("reply").notNull().default(""),
+    repliedAt: timestamp("replied_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("tickets_order_topic_unique").on(t.orderId, t.topic), index("tickets_user_idx").on(t.userId)],
+);
+
+export const feedback = pgTable(
+  "feedback",
+  {
+    orderId: text("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Empty when someone only wrote words. */
+    stars: integer("stars"),
+    comment: text("comment").notNull().default(""),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("feedback_user_idx").on(t.userId), check("feedback_stars_range", sql`${t.stars} between 1 and 5`)],
 );
 
 export const orderItems = pgTable(
@@ -411,7 +472,8 @@ export const messages = pgTable(
   {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     conversationId: text("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    /** "care" is a person from the care team. No model reads those. */
+    role: text("role", { enum: ["user", "assistant", "care"] }).notNull(),
     /** Always the masked form. */
     text: text("text").notNull(),
     /** Set on user messages. Stops a double send from being answered twice. */

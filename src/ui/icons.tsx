@@ -8,6 +8,7 @@ export const MicIcon = ({ size }: { size?: number }) => <Line size={size}><rect 
 export const SendIcon = () => <Line><path d="M4 12 3 4l18 8-18 8 1-8Zm0 0h8" /></Line>;
 export const BackIcon = () => <Line><path d="M19 12H5m6-6-6 6 6 6" /></Line>;
 export const BinIcon = ({ size }: { size?: number }) => <Line size={size}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></Line>;
+export const HelpIcon = () => <Line><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14a2 2 0 0 1 2-2h1v7H6a2 2 0 0 1-2-2v-3Zm16 0a2 2 0 0 0-2-2h-1v7h1a2 2 0 0 0 2-2v-3Zm0 3c0 3-2.500 4-6 4" /></Line>;
 export const BagIcon = () => <Line><path d="M5 8h14l1 12H4L5 8Zm3 0a4 4 0 0 1 8 0" /></Line>;
 export const NewChatIcon = () => <Line><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.7-4.6A7.5 7.5 0 1 1 20 11.5ZM12.5 8.5v6M9.5 11.5h6" /></Line>;
 

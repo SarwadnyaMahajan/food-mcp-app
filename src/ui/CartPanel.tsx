@@ -8,13 +8,14 @@ import { GroupBox, type Group } from "./GroupBox";
 import { BackIcon, BinIcon } from "./icons";
 import { OrderCard } from "./koko/OrderCard";
 import { Roll } from "./koko/Roll";
-import { rupees, STATUSES } from "./order";
+import { whenLabel } from "@/core/schedule";
+import { eaters, rupees, STATUSES } from "./order";
 
-function Tracker({ order }: { order: Order }) {
+function Tracker({ order, busy, onSend }: { order: Order; busy: boolean; onSend: (text: string) => void }) {
   const at = STATUSES.findIndex(([id]) => id === order.status);
   return (
     <section aria-live="polite">
-      <OrderCard order={order} />
+      <OrderCard order={order} busy={busy} onSend={onSend} />
       {order.status !== "CANCELLED" && <ol className="steps">{STATUSES.map(([id, label], i) => <li key={id} className={`${i <= at ? "done" : ""} ${i === at ? "now" : ""}`}>{label}</li>)}</ol>}
       <p className="muted">This is a demo, so orders move faster than real life.</p>
     </section>
@@ -42,20 +43,21 @@ function Delivery({ cart, busy, onAddress, onNote }: { cart: Cart; busy: boolean
 
 type Props = {
   chat: string | null; cart: Cart | null; order: Order | null; group: Group | null; busy: boolean;
-  onClose: () => void; onQuantity: (dishId: string, quantity: number) => void; onCheck: () => void; onGroup: (g: Group | null) => void; onAddress: () => void; onNote: (note: string) => void;
+  onClose: () => void; onQuantity: (dishId: string, quantity: number) => void; onCheck: () => void; onGroup: (g: Group | null) => void; onAddress: () => void; onNote: (note: string) => void; onSend: (text: string) => void;
 };
 
-export function CartPanel({ chat, cart, order, group, busy, onClose, onQuantity, onCheck, onGroup, onAddress, onNote }: Props) {
+export function CartPanel({ chat, cart, order, group, busy, onClose, onQuantity, onCheck, onGroup, onAddress, onNote, onSend }: Props) {
   return (
     <aside className="cart" aria-label="Cart">
       <header className="bar"><button className="icon close" aria-label="Back to the chat" onClick={onClose}><BackIcon /></button><h2>Your cart</h2></header>
       <div className="cart-body">
-        {order && <Tracker order={order} />}
+        {order && <Tracker order={order} busy={busy} onSend={onSend} />}
         <section>
           {!cart || cart.empty ? <p className="muted">Your cart is empty. Tell Genie what you feel like eating.</p> : (
             <>
               <h3>{cart.restaurant?.name}</h3>
-              <p className="muted">About {cart.eta_minutes} minutes</p>
+              <p className="muted">{cart.deliver_at ? `Arrives ${whenLabel(cart.deliver_at)}` : `About ${cart.eta_minutes} minutes`} <button className="btn link" disabled={busy} onClick={() => onSend("Change the delivery time")}>Change the time</button></p>
+              {cart.for_people.length > 0 && <p className="muted">{eaters(cart.for_people)} <button className="btn link" disabled={busy} onClick={() => onSend("Just for me")}>Only for me</button></p>}
               <ul className="lines">
                 <AnimatePresence initial={false}>
                   {cart.items.map((i) => (

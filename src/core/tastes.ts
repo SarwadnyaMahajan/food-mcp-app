@@ -1,16 +1,21 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { concepts, tastes } from "@/db/schema";
+import { concepts, feedback, orderItems, tastes } from "@/db/schema";
 import { parseQuery } from "./search";
 
 /** Likes and dislikes a person asked us to remember. They only change the order of results, never what is safe. */
 
-export type Tastes = { liked: string[]; disliked: string[] };
+export type Tastes = { liked: string[]; disliked: string[]; /** Dish ids from orders they gave 1 or 2 stars. */ badDishes: string[] };
 const MOST_TASTES = 30;
 
 export async function loadTastes(db: Db, userId: string): Promise<Tastes> {
-  const rows = await db.select().from(tastes).where(eq(tastes.userId, userId));
-  return { liked: rows.filter((r) => r.liking === "like").map((r) => r.conceptId), disliked: rows.filter((r) => r.liking === "dislike").map((r) => r.conceptId) };
+  const [rows, rated] = await Promise.all([
+    db.select().from(tastes).where(eq(tastes.userId, userId)),
+    db.selectDistinctOn([orderItems.dishId], { dishId: orderItems.dishId, stars: feedback.stars }).from(feedback).innerJoin(orderItems, eq(orderItems.orderId, feedback.orderId))
+      .where(and(eq(feedback.userId, userId), isNotNull(feedback.stars))).orderBy(orderItems.dishId, desc(feedback.updatedAt)),
+  ]);
+  // Only the newest rating of a dish counts, so a better meal later makes up for a bad one.
+  return { badDishes: rated.filter((r) => r.stars! <= 2).map((r) => r.dishId), liked: rows.filter((r) => r.liking === "like").map((r) => r.conceptId), disliked: rows.filter((r) => r.liking === "dislike").map((r) => r.conceptId) };
 }
 
 export const listTastes = (db: Db, userId: string) =>

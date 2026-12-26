@@ -2,8 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Db, Tx } from "@/db/client";
 import { mcpTokens, oauthRefresh, profiles, users } from "@/db/schema";
-import { atChosenAddress } from "./addresses";
 import { EVAL_TOKEN_TTL_DAYS, type City } from "./constants";
+import { forThisCart } from "./people";
 import { parseProfile, type Profile } from "./profile";
 
 const TOKEN = /^twg_[A-Za-z0-9_-]{43}$/;
@@ -55,5 +55,5 @@ export async function authenticate(db: Db, authorization: string | null): Promis
     .limit(1);
   if (!row) return null;
   const { userId, diet, allergens, city, budget, lat, lng } = row.profile;
-  return atChosenAddress(db, { userId, readOnly: row.readOnly, profile: { diet, allergens, city: city as City, budget, lat, lng } });
+  return forThisCart(db, { userId, readOnly: row.readOnly, profile: { diet, allergens, city: city as City, budget, lat, lng } });
 }

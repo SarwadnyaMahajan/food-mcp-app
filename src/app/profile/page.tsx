@@ -5,9 +5,12 @@ import { listTastes } from "@/core/tastes";
 import { getDb } from "@/db/client";
 import { getAuth, siteUrl } from "@/server/auth";
 import { loadProfile } from "@/server/session";
+import { isGuest, mailOn } from "@/server/mail";
 import { AddressBook } from "@/ui/AddressBook";
+import { ConfirmEmail } from "@/ui/ConfirmEmail";
 import { DataBox } from "@/ui/DataBox";
 import { DeviceBox } from "@/ui/DeviceBox";
+import { FamilyBook } from "@/ui/FamilyBook";
 import { ProfileForm } from "@/ui/ProfileForm";
 import { SignOut } from "@/ui/SignOut";
 import { TokenBox } from "@/ui/TokenBox";
@@ -28,6 +31,8 @@ export default async function ProfilePage() {
           <ProfileForm saved={p ? { diet: p.diet, allergens: p.allergens, city: p.city, budget: p.budget, address: p.address, address_label: p.addressLabel } : null} />
         </div>
         {p && <section className="form" aria-label="Your addresses"><h2>Your addresses</h2><AddressBook /></section>}
+        {p && <section className="form" aria-label="People you order for"><h2>People you order for</h2><FamilyBook /></section>}
+        {p && mailOn() && !session.user.emailVerified && !isGuest(session.user.email) && <ConfirmEmail email={session.user.email} />}
         {p && <TokenBox endpoint={`${siteUrl()}/mcp`} />}
         {p && <DeviceBox />}
         {p && <DataBox saved={await listTastes(await getDb(), session.user.id)} />}

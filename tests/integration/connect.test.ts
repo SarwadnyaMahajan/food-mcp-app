@@ -136,7 +136,7 @@ describe("signing in from an assistant", () => {
     const code = to!.searchParams.get("code")!;
     const { body } = await withCode(client_id, code);
     const { client, call } = await mcpClient(mcp.POST, body.access_token);
-    expect((await client.listTools()).tools).toHaveLength(8);
+    expect((await client.listTools()).tools).toHaveLength(10);
     expect((await call("view_cart")).data.saved_addresses).toEqual(["Home"]);
     const saved = JSON.stringify([await db.select().from(oauthCodes), await db.select().from(oauthRefresh)]);
     for (const secret of [code, body.access_token, body.refresh_token]) expect(saved).not.toContain(secret);

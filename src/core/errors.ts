@@ -16,6 +16,10 @@ export type ErrorCode =
   | "CONFIRMATION_EXPIRED"
   | "CONFIRMATION_USED"
   | "OFFER_NOT_USABLE"
+  /** The food cannot arrive at the time they asked for. */
+  | "TIME_NOT_POSSIBLE"
+  /** The order itself shows that there is no problem, or not yet. */
+  | "NOTHING_TO_FIX"
   | "CART_CHANGED"
   | "NEEDS_RECONFIRMATION"
   | "NOT_CANCELLABLE"

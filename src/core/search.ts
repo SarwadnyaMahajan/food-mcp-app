@@ -19,7 +19,7 @@ export type SearchFilters = {
   maxSpice?: number;
   excludeAllergens?: string[];
   /** Saved likes and dislikes. They change the order, never what is allowed. */
-  tastes?: { liked: string[]; disliked: string[] };
+  tastes?: { liked: string[]; disliked: string[]; badDishes?: string[] };
 };
 
 /** Limits we may loosen to find a near miss, in this order. Diet, allergens and closed kitchens are never here. */
@@ -169,9 +169,9 @@ async function runSearch(db: Db, profile: Profile, filters: SearchFilters, parse
   }
 
   const order = relaxed.has("max_eta_minutes") && !relaxed.has("max_price") ? "eta" : relaxed.has("max_price") ? "price" : "rating";
-  const { liked = [], disliked = [] } = filters.tastes ?? {};
+  const { liked = [], disliked = [], badDishes = [] } = filters.tastes ?? {};
   // 1 disliked, 0 neutral, -1 liked. A dish that is both counts as disliked.
-  const taste = sql<number>`(case ${disliked.length ? sql`when ${dishesWithConcepts(disliked)} then 1` : sql`when false then 1`} ${liked.length ? sql`when ${dishesWithConcepts(liked)} then -1` : sql``} else 0 end)`;
+  const taste = sql<number>`(case ${badDishes.length ? sql`when ${inArray(dishes.id, badDishes)} then 1` : sql``} ${disliked.length ? sql`when ${dishesWithConcepts(disliked)} then 1` : sql`when false then 1`} ${liked.length ? sql`when ${dishesWithConcepts(liked)} then -1` : sql``} else 0 end)`;
   const orderSql =
     order === "eta" ? sql`${eta} asc, ${dishes.id}` : order === "price" ? sql`${dishes.price} asc, ${dishes.id}` : sql`${taste} asc, ${dishes.rating} desc, ${dishes.price} asc, ${dishes.id}`;
 

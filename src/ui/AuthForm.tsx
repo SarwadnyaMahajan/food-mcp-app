@@ -4,7 +4,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 
 /** `next` is always a path our own page built, never one from the address bar. */
-export function AuthForm({ next = "/" }: { next?: string }) {
+export function AuthForm({ next = "/", mail = false }: { next?: string; /** True when we can send a link for a new password. */ mail?: boolean }) {
+  const [forgot, setForgot] = useState<"" | "ask" | "sent">("");
   const [creating, setCreating] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,6 +45,33 @@ export function AuthForm({ next = "/" }: { next?: string }) {
     }
   }
 
+  async function askForLink(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const email = String(new FormData(e.currentTarget).get("email"));
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/auth/request-password-reset", "POST", { email });
+      setForgot("sent");
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setBusy(false);
+  }
+  const back = <button type="button" className="btn link" onClick={() => { setForgot(""); setError(""); }}>Back to sign in</button>;
+  if (forgot === "sent") return <div className="form"><h2>Look in your inbox</h2><p role="status">If that address has an account, a link for a new password is on its way. It works for 30 minutes. Also look in your spam folder.</p>{back}</div>;
+  if (forgot) {
+    return (
+      <form className="form" onSubmit={askForLink}>
+        <h2>Get a new password</h2>
+        <label className="field"><span>Email</span><input name="email" type="email" autoComplete="email" required maxLength={200} /></label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="btn main" disabled={busy}>Send me a link</button>
+        {back}
+      </form>
+    );
+  }
+
   return (
     <form className="form" onSubmit={submit}>
       <h2>{creating ? "Create your account" : "Sign in"}</h2>
@@ -66,6 +94,7 @@ export function AuthForm({ next = "/" }: { next?: string }) {
       <button type="button" className="btn link" onClick={() => { setCreating(!creating); setError(""); }}>
         {creating ? "I already have an account" : "I need an account"}
       </button>
+      {mail && !creating && <button type="button" className="btn link" onClick={() => { setForgot("ask"); setError(""); }}>I forgot my password</button>}
     </form>
   );
 }

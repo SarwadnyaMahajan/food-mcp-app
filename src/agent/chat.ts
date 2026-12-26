@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
-import { and, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
-import { atChosenAddress, listAddresses } from "@/core/addresses";
+import { and, desc, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
+import { listAddresses } from "@/core/addresses";
 import { saveAllergies } from "@/core/allergies";
 import { DomainError } from "@/core/errors";
 import { answerHistory, usualOrder } from "@/core/history";
+import { addToCard, orderFor } from "@/core/family";
+import { forThisCart, listPeople, peopleOf } from "@/core/people";
 import { placesIn } from "@/core/places";
 import { parseQuery } from "@/core/search";
+import { listTickets } from "@/core/support";
 import { forgetTaste, rememberTaste } from "@/core/tastes";
 import type { Caller } from "@/core/tokens";
 import type { Db } from "@/db/client";
@@ -16,6 +19,8 @@ import type { Trace } from "@/server/trace";
 import { screen } from "./guard";
 import { answer, type ChatEvent, type GenieDeps } from "./genie";
 import { hinglish } from "./hinglish";
+import { readEaters } from "./eaters";
+import { romanise } from "./hindi";
 import { newState, type ChatState } from "./state";
 import { connectTools } from "./tools";
 
@@ -48,9 +53,9 @@ async function openConversation(db: Db, caller: Caller, id: string | undefined) 
 
 /** The messages the summary does not cover yet. */
 async function recentHistory(db: Db, conversationId: string, after: number): Promise<ModelMessage[]> {
-  const rows = await db.select({ role: messages.role, text: messages.text }).from(messages).where(and(eq(messages.conversationId, conversationId), gt(messages.id, after))).orderBy(desc(messages.id)).limit(MOST_HISTORY);
+  const rows = await db.select({ role: messages.role, text: messages.text }).from(messages).where(and(eq(messages.conversationId, conversationId), gt(messages.id, after), ne(messages.role, "care"))).orderBy(desc(messages.id)).limit(MOST_HISTORY);
   // An earlier attempt to give the AI orders is not read to it now either, and Genie's own answer may have quoted it.
-  return rows.reverse().map((m) => ({ role: m.role, content: screen(m.text).length ? "[message left out]" : m.text }));
+  return rows.reverse().map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: screen(m.text).length ? "[message left out]" : m.text }));
 }
 
 /**
@@ -97,7 +102,12 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
       return id;
     }
 
-    const here = await atChosenAddress(db, { ...caller, chatId: id });
+    const mine = { ...caller, chatId: id };
+    const cards = await listPeople(db, caller.userId);
+    // Read before anything is searched, so every dish is checked for them from the start.
+    const eaters = readEaters(romanise(masked.text), cards.map((c) => c.name));
+    if (eaters) await orderFor(db, mine, cards.filter((c) => eaters.names.includes(c.name)));
+    const here = await forThisCart(db, mine);
     tools = await connectTools(here);
     await answer(
       {
@@ -116,9 +126,19 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
         places: () => placesIn(db, here.profile.city),
         addresses: () => listAddresses(db, caller.userId),
         memory: {
+          tickets: () => listTickets(db, caller.userId),
           usual: (q) => usualOrder(db, caller.userId, q),
           history: (q) => answerHistory(db, caller.userId, q),
           remember: (words, liking) => rememberTaste(db, caller.userId, words, liking),
+          eaters,
+          card: async (name, found) => {
+            const card = await addToCard(db, caller.userId, name, found);
+            const now = await listPeople(db, caller.userId);
+            const already = await peopleOf(db, id, caller.userId);
+            if (card) await orderFor(db, mine, now.filter((p) => p.id === card.id || already.some((a) => a.id === p.id)));
+            return card?.name;
+          },
+          people: () => Promise.resolve(cards.map((c) => c.name)),
           allergies: (found) => saveAllergies(db, caller.userId, found),
           forget: (words) => forgetTaste(db, caller.userId, words),
         },

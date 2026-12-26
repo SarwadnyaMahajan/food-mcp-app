@@ -64,6 +64,20 @@
       "when": 1798303057612,
       "tag": "0008_checkout_and_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798304655791,
+      "tag": "0009_customer_care",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798305528525,
+      "tag": "0010_family_time_replies",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAuth } from "@/server/auth";
 import { loadProfile } from "@/server/session";
+import { mailOn } from "@/server/mail";
 import { AuthForm } from "@/ui/AuthForm";
 import { GroupOrder } from "@/ui/GroupOrder";
 import { ProfileForm } from "@/ui/ProfileForm";
@@ -24,7 +25,7 @@ export default async function GroupPage({ params }: { params: Promise<{ code: st
           <div className="form">
             <h1>A friend invited you to order together</h1>
             <p>{session ? "First tell us what is safe for you, so you only see dishes you can eat." : "Sign in or continue as a guest, so you only see dishes you can eat."}</p>
-            {session ? <ProfileForm saved={null} next={here} /> : <AuthForm next={here} />}
+            {session ? <ProfileForm saved={null} next={here} /> : <AuthForm next={here} mail={mailOn()} />}
           </div>
         )}
       </main>

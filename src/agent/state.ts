@@ -31,7 +31,7 @@ export type Wanted = { dish: ShownDish; quantity: number };
 export type Pending =
   | { kind: "confirm"; confirmationId: string; total: number; second: boolean }
   | { kind: "replace_cart"; dish: ShownDish; quantity: number; also?: Wanted[] }
-  | { kind: "repeat"; past: Usual; last: boolean }
+  | { kind: "repeat"; past: Usual; last: boolean; change?: string }
   /** Genie asked what the kitchen should know, so the next message is the note. */
   | { kind: "note" }
   /** The chosen address is in another city, where this cart's restaurant does not deliver. */
@@ -57,6 +57,8 @@ export type ChatState = {
   /** Asked once per order where it should go, and told once that a note is possible. */
   addressAsked?: boolean;
   noteOffered?: boolean;
+  /** The arrival time they asked for before there was a bill to put it on. */
+  sendAt?: string;
   maskCounts: MaskCounts;
 };
 

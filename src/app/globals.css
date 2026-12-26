@@ -125,6 +125,13 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .ride .scoot { stroke: var(--on-act); stroke-width: 2.6; }
 .ride .foot { padding: .5rem .875rem .625rem; border-top: 1px solid var(--line); font-size: .875rem; color: var(--muted); }
 
+.ride .after { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .5rem; padding: 0 .875rem .375rem; }
+.ride .after .btn { margin-left: auto; font-size: .875rem; }
+.ride fieldset { display: flex; align-items: center; border: 0; margin: 0; padding: 0; }
+.ride legend { float: left; font-size: .875rem; font-weight: 600; margin-right: .25rem; }
+.ride fieldset button { border: 0; background: none; width: 34px; height: 44px; padding: 0; font-size: 1.5rem; line-height: 1; color: var(--line); cursor: pointer; -webkit-text-stroke: 1px var(--muted); }
+.ride fieldset button.on, .ride fieldset:has(button:not(:disabled):hover) button:not(button:hover ~ button) { color: var(--amber); -webkit-text-stroke-color: var(--amber); }
+
 .wave { flex: 1; min-width: 0; height: 28px; overflow: hidden; display: flex; justify-content: flex-end; -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%); mask-image: linear-gradient(90deg, transparent, #000 25%); }
 .wave > span { display: flex; align-items: center; gap: 2px; }
 .taping .wave i { flex: none; width: 3px; height: 28px; border-radius: 2px; background: var(--act); animation: none; transform: scaleY(.08); }
@@ -141,7 +148,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .form h2 { font-size: 1.5rem; }
 .field { display: grid; gap: .25rem; align-content: start; }
 .field > span, fieldset legend { font-weight: 600; }
-.field input, .field select { border: 1px solid var(--muted); border-radius: 10px; padding: .5rem .75rem; min-height: 44px; background: var(--field); width: 100%; }
+.field input, .field select, .field textarea { border: 1px solid var(--muted); border-radius: 10px; padding: .5rem .75rem; min-height: 44px; background: var(--field); width: 100%; }
 .field small { color: var(--muted); }
 fieldset { border: 0; padding: 0; margin: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .375rem; }
@@ -188,6 +195,13 @@ code.token { display: block; overflow-wrap: anywhere; background: var(--soft); b
 
 .turn { display: grid; gap: .25rem; justify-items: start; min-width: 0; }
 .turn.user { justify-items: end; }
+.turn.care .bubble { border-left: 3px solid var(--act); }
+.turn.care .from { display: block; font-size: .8125rem; color: var(--act); }
+.field textarea { font: inherit; resize: vertical; }
+.tickets { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
+.ticket { display: grid; gap: .5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
+.ticket h2, .ticket p, .ticket blockquote { margin: 0; }
+.ticket blockquote { padding: .625rem .875rem; border-radius: 10px; background: var(--soft); }
 .bubble { position: relative; min-width: 0; max-width: min(34rem, 88%); padding: .375rem .5625rem .5rem; border-radius: 8px; background: var(--theirs); box-shadow: var(--shade); overflow-wrap: anywhere; }
 .bubble > p { white-space: pre-wrap; }
 .turn.assistant .bubble { border-top-left-radius: 0; margin-left: 8px; }

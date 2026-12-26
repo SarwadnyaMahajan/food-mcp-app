@@ -1,4 +1,4 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { conversations, messages } from "@/db/schema";
 import type { GenieDeps } from "./genie";
@@ -26,7 +26,7 @@ export async function summariseIfLong(db: Db, conversationId: string, deps: Pick
     if (!chat || !deps.providers.length) return false;
     const rows = await db
       .select({ id: messages.id, role: messages.role, text: messages.text })
-      .from(messages).where(and(eq(messages.conversationId, conversationId), gt(messages.id, chat.upTo))).orderBy(asc(messages.id)).limit(60);
+      .from(messages).where(and(eq(messages.conversationId, conversationId), gt(messages.id, chat.upTo), ne(messages.role, "care"))).orderBy(asc(messages.id)).limit(60);
     const long = rows.length > MOST_MESSAGES || rows.reduce((n, m) => n + m.text.length, 0) > MOST_CHARS;
     const older = rows.slice(0, -KEEP);
     if (!long || !older.length || !(await deps.mayUseModel())) return false;

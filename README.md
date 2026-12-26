@@ -20,18 +20,21 @@ For a test login, sign up with any made-up email. We do not verify addresses, an
 
 | Requirement | Status |
 |---|---|
-| M1 Sign-up, login, profile | Done. No email check or password reset |
+| M1 Sign-up, login, profile | Done. A forgotten password and confirming an address work once a mailbox is set up (`SMTP_URL`, `MAIL_FROM`). Without one, those links are hidden |
 | First questions | Done. Genie asks diet, allergies and address once. An allergy mentioned later is saved too, and all of them are always shown in the chat |
 | Addresses and notes | Done. Several addresses, also for someone else with their name and phone. Genie asks which one, and takes a note for the chef |
 | Paying and offers | Done, as a demo. Cash on delivery, or a UPI QR code that takes no money. Two offers, used only when someone asks for one |
+| Customer care and ratings | Done. Say "talk to customer care", "my food was cold" or "5 stars", or tap the headset. Opens a help ticket. With `CARE_DESK_KEY` set, a person answers at `/desk` and the answer appears in the customer's chat. Dishes from an order with 1 or 2 stars come last in later searches |
+| Orders for later | Done. "Send it tomorrow at 1 pm" or "raat 8 baje", up to 2 days ahead. The bill says the time, and the order is checked again if a diet or an allergy changes before then |
+| Family allergy cards | Done. "A dosa for Mom" follows Mom's card as well as your own rules. Say "my mom is allergic to peanuts" to start one |
 | M2 Search, menus, carts, order lifecycle | Done |
-| M3 MCP server with 8 tools | Done. MCP Inspector 2.13 completes an order on the live site |
+| M3 MCP server with 8 tools | Done, plus 2 of our own for customer care. MCP Inspector 2.13 completes an order on the live site |
 | M4 Genie chat, multi-turn, asks when unclear | Done |
 | M5 Guardrails in code | Done, before, around and after the AI. 15 live attacks in the Attack Lab |
 | M6 Evals | Done. Fixed requests, simulated customers, a hijacked AI and public attack data. Results below |
 | G1 Streaming with visible steps | Done |
 | Chat that feels like a messaging app | Done. Bubbles, ticks, reply buttons, past chats, order news in the conversation, light and dark, phone and desktop |
-| G2 "Your usual" from past orders | Done. Also "repeat my last order" and questions such as "how much did I spend this month?" |
+| G2 "Your usual" from past orders | Done. Also "same as last time but less spicy" and questions such as "how much did I spend this month?" |
 | G3 Live tracking pushed to the page | Done |
 | Hindi and Hinglish | Common phrases by code, in Latin or Devanagari letters. The rest by AI. Ask in Hinglish and Genie answers in Hinglish. The bill and buttons stay in English |
 | Voice in and out | Done, with ElevenLabs, in Hindi and English. Accuracy was only checked with computer-made voices |
@@ -331,6 +334,9 @@ The code is one file, `src/server/trace.ts`.
 
 - The saved diet, allergies, name, email and address are never sent to an AI model.
 - Assistants and tools see only the name of a saved address, such as "Office, Pune". The full address, and the name and phone of whoever receives the food, stay with us.
+- The same goes for family cards: assistants see the name, such as "Mom". What a card adds shows up only in the allergens a bill was checked for.
+- The care desk shows the problem and the order, never a name, an address, a phone number or a diet.
+- If a mailbox is set up, account emails go through that mail provider.
 - Phone numbers, emails, UPI ids, card numbers, Aadhaar, PAN and most addresses typed in chat are hidden before the text reaches a model, the logs or the database.
 - A voice recording goes to ElevenLabs before any hiding can happen. We do not store the recording.
 - Friends in a group order see the host's first name and cart, never their diet, allergies or address. A dish that is unsafe for the host is simply missing from the list, which a careful friend could notice.
@@ -359,14 +365,16 @@ On the profile page you can also make a look-only token, which can search, read 
 
 | Tool | What it does |
 |---|---|
-| `search_restaurants` | Safe dishes from open restaurants, with near misses when nothing fits |
+| `search_restaurants` | Safe dishes from open restaurants, with near misses when nothing fits. `for_people` adds the cards of saved people |
 | `get_menu` | Every dish at one restaurant, with what this user cannot order and why |
-| `add_to_cart` | Add, set a quantity, swap or remove |
-| `view_cart` | Current cart, total and delivery time, plus names of saved addresses and the offers |
-| `preview_order` | Final check. Can set the address, a note, the payment and an offer. Returns a `confirmation_id` that lasts 10 minutes |
+| `add_to_cart` | Add, set a quantity, swap or remove, and say who eats it with `for_people` |
+| `view_cart` | Current cart, total and delivery time, plus names of saved addresses and people, and the offers |
+| `preview_order` | Final check. Can set the address, a delivery time, a note, the payment and an offer. Returns a `confirmation_id` that lasts 10 minutes |
 | `place_order` | Needs that `confirmation_id` |
 | `track_order` | Status and history of one order, plus recent orders |
 | `cancel_order` | Until the kitchen starts preparing |
+| `contact_support` | Our addition. A help ticket for a missing, wrong, late or bad order, an allergy problem, payment or anything else |
+| `rate_order` | Our addition. Stars, words or both, for a delivered order |
 
 A refused call returns an error `code`, a plain message and a next step.
 

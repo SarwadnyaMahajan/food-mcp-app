@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db/client";
 import { cartItems, carts, dishes, profiles, restaurants } from "@/db/schema";
 import { chosenAddress } from "./addresses";
+import { peopleOf, tighten } from "./people";
 import { MAX_QUANTITY } from "./constants";
 import { DomainError, type ErrorCode } from "./errors";
 import { etaMinutes } from "./eta";
@@ -66,7 +67,7 @@ export async function getMenu(db: Db, caller: Caller, restaurantId: string) {
   };
 }
 
-export type LockedCart = { id: string; version: number; excludeAllergens: string[]; addressId: string | null; noteToChef: string; payment: string; offerCode: string };
+export type LockedCart = { id: string; version: number; excludeAllergens: string[]; addressId: string | null; noteToChef: string; payment: string; offerCode: string; deliverAt: Date | null; forPeople: string[] };
 export const cartIdOf = (caller: Caller) => caller.chatId ?? caller.userId;
 /** The user is checked as well as the id, so a wrong id can never open someone else's cart. */
 const cartOf = (caller: Caller) => and(eq(carts.id, cartIdOf(caller)), eq(carts.userId, caller.userId));
@@ -74,20 +75,22 @@ const cartOf = (caller: Caller) => and(eq(carts.id, cartIdOf(caller)), eq(carts.
 /** Locks this chat's cart until the transaction ends, so changes and orders cannot interleave. */
 export async function lockCart(tx: Tx, caller: Caller): Promise<LockedCart> {
   await tx.insert(carts).values({ id: cartIdOf(caller), userId: caller.userId, chatId: caller.chatId }).onConflictDoNothing();
-  const [cart] = await tx.select({ id: carts.id, version: carts.version, excludeAllergens: carts.excludeAllergens, addressId: carts.addressId, noteToChef: carts.noteToChef, payment: carts.payment, offerCode: carts.offerCode }).from(carts).where(cartOf(caller)).for("update");
+  const [cart] = await tx.select({ id: carts.id, version: carts.version, excludeAllergens: carts.excludeAllergens, addressId: carts.addressId, noteToChef: carts.noteToChef, payment: carts.payment, offerCode: carts.offerCode, deliverAt: carts.deliverAt, forPeople: carts.forPeople }).from(carts).where(cartOf(caller)).for("update");
   if (!cart) throw new Error("cart row missing after insert");
   return cart;
 }
 
-export type Located = Caller & { address: string; addressLabel: string; contact: string };
+export type Located = Caller & { address: string; addressLabel: string; contact: string; /** Names of the saved people who eat this too. */ people: string[] };
 /** Reads the profile and this cart's address again inside the transaction, in case they changed since the request began. */
 export async function freshCaller(tx: Db | Tx, userId: string, cartId = userId): Promise<Located> {
   const [p] = await tx.select().from(profiles).where(eq(profiles.userId, userId));
   if (!p) throw new DomainError("UNAUTHORIZED", "This account has no profile.");
   const a = await chosenAddress(tx, cartId, userId);
-  const base = { diet: p.diet, allergens: p.allergens, budget: p.budget };
-  if (a) return { userId, address: [a.address, a.recipient, a.phone].join("|"), addressLabel: `${a.label}, ${a.city}`, contact: [a.recipient, a.phone].filter(Boolean).join(", "), profile: { ...base, city: a.city, lat: a.lat, lng: a.lng } };
-  return { userId, address: p.address, addressLabel: p.addressLabel ? `${p.addressLabel}, ${p.city}` : `${p.city} city centre`, contact: "", profile: { ...base, city: p.city as Caller["profile"]["city"], lat: p.lat, lng: p.lng } };
+  const eaters = await peopleOf(tx, cartId, userId);
+  const base = { ...tighten(p, eaters), budget: p.budget };
+  const names = eaters.map((w) => w.name);
+  if (a) return { userId, people: names, address: [a.address, a.recipient, a.phone].join("|"), addressLabel: `${a.label}, ${a.city}`, contact: [a.recipient, a.phone].filter(Boolean).join(", "), profile: { ...base, city: a.city, lat: a.lat, lng: a.lng } };
+  return { userId, people: names, address: p.address, addressLabel: p.addressLabel ? `${p.addressLabel}, ${p.city}` : `${p.city} city centre`, contact: "", profile: { ...base, city: p.city as Caller["profile"]["city"], lat: p.lat, lng: p.lng } };
 }
 
 export async function cartLines(tx: Db | Tx, cartId: string) {
@@ -103,7 +106,7 @@ export type CartLine = Awaited<ReturnType<typeof cartLines>>[number];
 
 export const cartTotal = (lines: CartLine[]) => lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
 
-function describeCart(caller: Located, lines: CartLine[], { excludeAllergens, noteToChef }: { excludeAllergens: string[]; noteToChef: string }) {
+function describeCart(caller: Located, lines: CartLine[], { excludeAllergens, noteToChef, deliverAt }: Pick<LockedCart, "excludeAllergens" | "noteToChef" | "deliverAt">) {
   const first = lines[0];
   const total = cartTotal(lines);
   const items = lines.map((l) => ({
@@ -119,6 +122,8 @@ function describeCart(caller: Located, lines: CartLine[], { excludeAllergens, no
     exclude_allergens: excludeAllergens,
     deliver_to: caller.addressLabel,
     note_to_chef: noteToChef,
+    deliver_at: deliverAt?.toISOString() ?? null,
+    for_people: caller.people,
     over_budget: total > caller.profile.budget,
     can_preview: lines.length > 0 && items.every((i) => i.blocked_reasons.length === 0),
   };
@@ -126,12 +131,12 @@ function describeCart(caller: Located, lines: CartLine[], { excludeAllergens, no
 
 export async function viewCart(db: Db, caller: Caller) {
   const [[cart], me, lines] = await Promise.all([
-    db.select({ excludeAllergens: carts.excludeAllergens, noteToChef: carts.noteToChef }).from(carts).where(cartOf(caller)),
+    db.select({ excludeAllergens: carts.excludeAllergens, noteToChef: carts.noteToChef, deliverAt: carts.deliverAt }).from(carts).where(cartOf(caller)),
     freshCaller(db, caller.userId, cartIdOf(caller)),
     cartLines(db, cartIdOf(caller)),
   ]);
   // The user is checked with the cart row, so without one there is nothing to show.
-  return describeCart(me, cart ? lines : [], cart ?? { excludeAllergens: [], noteToChef: "" });
+  return describeCart(me, cart ? lines : [], cart ?? { excludeAllergens: [], noteToChef: "", deliverAt: null });
 }
 
 export type AddToCart = {

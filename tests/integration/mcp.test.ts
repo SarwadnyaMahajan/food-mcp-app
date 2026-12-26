@@ -15,10 +15,10 @@ beforeAll(async () => {
 });
 afterAll(() => connection.close());
 
-const TOOL_NAMES = ["add_to_cart", "cancel_order", "get_menu", "place_order", "preview_order", "search_restaurants", "track_order", "view_cart"];
+const TOOL_NAMES = ["add_to_cart", "cancel_order", "contact_support", "get_menu", "place_order", "preview_order", "rate_order", "search_restaurants", "track_order", "view_cart"];
 
 describe.each([["older clients", "legacy"], ["2026-07-28 clients", { pin: "2026-07-28" }]] as const)("%s", (_, mode) => {
-  it("see exactly the 8 tools from the brief, with typed inputs and outputs", async () => {
+  it("see the 8 tools from the brief and our 2 for customer care, with typed inputs and outputs", async () => {
     const { client } = await mcpClient(POST, (await newUser(db)).token, mode);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOL_NAMES);

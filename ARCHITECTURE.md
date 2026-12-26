@@ -13,7 +13,7 @@ flowchart LR
   router -->|no| llm[Gemini, then Groq, then OpenRouter]
   llm -->|suggests tool calls| client
   llm -.->|none available| client
-  client --> mcp[MCP server, 8 tools]
+  client --> mcp[MCP server, 8 tools and 2 for care]
   mcp --> core[Core rules: policy, cart, confirmation, orders]
   core --> db[(Postgres)]
   audit[Safety audit, plain SQL] --> db
@@ -26,7 +26,7 @@ Everything above runs as one Next.js app on Vercel in Singapore, next to a Neon 
 | Folder | Job | May not |
 |---|---|---|
 | `src/core` | The rules: who may eat what, carts, confirmations, orders, search | Import MCP, the agent, the server or React (enforced by lint) |
-| `src/mcp` | The 8 tools, typed inputs and outputs, tool log | Make decisions |
+| `src/mcp` | The 8 tools of the brief and 2 for customer care, typed inputs and outputs, tool log | Make decisions |
 | `src/agent` | Genie: reading messages, chat memory, model calls | Change a cart or an order except through the MCP tools |
 | `src/voice` | The only code that talks to ElevenLabs | Decide anything: it returns text |
 | `src/privacy` | Hides phone numbers, emails, cards and more | |
@@ -90,6 +90,8 @@ A host shares a random link that works for 3 hours or until they order. A friend
 ```mermaid
 erDiagram
   users ||--|| profiles : has
+  orders ||--o| feedback : "is rated with"
+  orders |o--o{ tickets : "has problems in"
   users ||--o{ mcp_tokens : "signs in with"
   users ||--o{ oauth_refresh : "stays connected with"
   oauth_clients ||--o{ oauth_refresh : "is connected by"
@@ -113,6 +115,8 @@ erDiagram
 ```
 
 - Every cart, order, chat and token belongs to one user, and that user id comes only from the token or session.
+- One function, `forThisCart`, decides whose rules and which city a request follows: the profile, the chosen address and the family cards on the cart. Search, menus, cart, bill and order all use its result, so none of them can forget a card.
+- Times are read in code and mean Indian time. An order for later keeps its arrival time, and the bill, the yes and the order must agree on it.
 - Each chat has its own cart, and outside assistants share one more, because they have no chat with us. The browser names the chat, and the server checks that it belongs to the signed-in person. The MCP tools have no such setting, so a model cannot reach another cart. The older `carts` and `cart_items` tables are unused and stay for one release, so that a rollback works.
 - The main address is in the profile, and others are in `addresses`. A cart remembers its own choice and the chef's note. Changing either cancels an open confirmation. Search, delivery area and times follow the chosen address.
 - An order keeps its own copy of names, prices, diet and avoided allergens, so later changes do not rewrite history.
