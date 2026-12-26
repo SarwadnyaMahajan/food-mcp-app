@@ -1,5 +1,6 @@
 import type { Usual } from "@/core/history";
 import type { MaskCounts } from "@/privacy/mask";
+import type { Lang } from "./language";
 
 /** Limits the user stated in this chat. Code applies them to every search, so the model does not have to remember. */
 export type Limits = {
@@ -47,6 +48,8 @@ export type ChatState = {
   /** The dish "it" refers to. */
   focus?: string;
   pending?: Pending;
+  /** The language of the person's last clear message. Empty means English. */
+  lang?: Lang;
   maskCounts: MaskCounts;
 };
 

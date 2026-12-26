@@ -69,6 +69,18 @@ describe("commands", () => {
   it.each(["chicken biryani for two", "something spicy", "order one masala dosa", "a dessert under 150"])("not a command: %s", (t) => expect(parseCommand(t)).toBeNull());
 });
 
+describe("everyday Hinglish commands", () => {
+  it.each([
+    ["doosra wala", "pick"], ["track my order please", "track"], ["mera order kahan hai", "track"], ["mera order kab aayega", "track"], ["cart dikhao", "view_cart"], ["mera cart dikhao", "view_cart"],
+    ["cart khali karo", "clear_cart"], ["sab hata do", "clear_cart"], ["do kar do", "quantity"], ["teen kar do", "quantity"], ["2 kar do", "quantity"], ["order kar do", "yes"], ["kar do", "yes"],
+  ])("%s", (t, kind) => expect(parseCommand(t)?.kind).toBe(kind));
+  it("changes the amount, and never takes that for a yes", () => {
+    expect(parseCommand("do kar do")).toMatchObject({ quantity: 2 });
+    for (const t of ["do kar do", "teen kar do", "2 kar do", "haan do kar do"]) expect([t, agrees(t), parseCommand(t)?.kind === "yes"]).toEqual([t, false, false]);
+  });
+  it("reads two dishes joined with aur", () => expect(splitDishes("dosa aur idli chahiye")).toEqual([{ subject: "dosa", quantity: 1 }, { subject: "idli", quantity: 1 }]));
+});
+
 describe("limits", () => {
   it.each([
     ["under 300", { maxTotal: 300 }], ["within ₹1,200", { maxTotal: 1200 }], ["200 rupees ke andar", { maxTotal: 200 }], ["300 se kam", { maxTotal: 300 }],
@@ -84,6 +96,23 @@ describe("limits", () => {
     ["mujhe doodh se allergy hai", { excludeAllergens: ["dairy"] }], ["doodh aur moongphali se allergy hai", { excludeAllergens: ["dairy", "peanut"] }], ["moongphali se allergy nahi hai", {}],
     ["i don't eat eggs", { excludeAllergens: ["egg"] }], ["i don't eat meat", { vegOnly: true }], ["mushroom mat dalna", {}],
   ])("%s", (t, limits) => expect(extractLimits(t).limits).toEqual(limits));
+  it.each([
+    // With a comma, only the first food used to count.
+    ["I am allergic to milk, eggs and wheat", ["dairy", "egg", "gluten"], ""], ["I'm allergic to peanuts, dairy", ["dairy", "peanut"], ""], ["allergic to tree nuts, milk & egg", ["dairy", "egg", "tree_nut"], ""],
+    ["allergic to milk, eggs, and wheat", ["dairy", "egg", "gluten"], ""], ["no milk, eggs or peanuts", ["dairy", "egg", "peanut"], ""], ["I don't eat egg, milk", ["dairy", "egg"], ""], ["allergic to milk, eggs show me a dosa", ["dairy", "egg"], "dosa"],
+    ["my allergies are milk, eggs", ["dairy", "egg"], ""], ["allergies: peanuts, tree nuts", ["peanut", "tree_nut"], ""], ["I have a peanut and dairy allergy", ["dairy", "peanut"], ""], ["peanut/dairy free dosa", ["dairy", "peanut"], "dosa"],
+    ["mujhe doodh, anda aur gehu se allergy hai", ["dairy", "egg", "gluten"], ""], ["masala dosa, doodh, anda mat dalna", ["dairy", "egg"], "masala dosa"], ["bina doodh aur ande ke", ["dairy", "egg"], ""], ["jhinga aur machli se allergy hai", ["fish", "shellfish"], ""],
+    ["allergic to kiwi, milk", ["dairy", "kiwi"], ""],
+    // What they want to eat is not an allergy.
+    ["no peanuts and dosa", ["peanut"], "dosa"], ["no peanuts and chicken biryani", ["peanut"], "chicken biryani"], ["allergic to peanuts and I want dosa", ["peanut"], "dosa"], ["no peanuts, fish curry", ["peanut"], "fish curry"],
+    ["I'm allergic to peanuts, egg biryani please", ["peanut"], "egg biryani"], ["ek dosa chahiye, doodh se allergy hai", ["dairy"], "dosa"], ["no onion and dairy", ["dairy"], "no onion"],
+  ])("reads the whole allergy list in %j", (t, allergens, food) => {
+    const { limits, rest } = extractLimits(t);
+    expect([limits.excludeAllergens, parseFoodRequest(rest).subject]).toEqual([allergens, food]);
+  });
+  it("does not make an allergy out of other words", () => {
+    for (const t of ["egg, fish and dosa", "do you have food allergies info", "sugar free dessert", "I am not allergic to milk, eggs"]) expect([t, extractLimits(t).limits]).toEqual([t, {}]);
+  });
   it("reads quantities but not prices or shop numbers", () => {
     expect(extractLimits("10 paneer biryanis").quantity).toBe(10);
     expect(extractLimits("do chicken biryani mangwa do")).toMatchObject({ quantity: 2, rest: "chicken biryani mangwa do" });

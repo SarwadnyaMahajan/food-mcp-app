@@ -19,15 +19,15 @@ const DIET_ALIASES: Record<string, Diet> = {
 /** A broad word maps to every allergen it could mean. */
 const ALLERGEN_ALIASES: Record<string, readonly string[]> = {
   dairy: ["dairy"], milk: ["dairy"], lactose: ["dairy"], paneer: ["dairy"], cheese: ["dairy"], doodh: ["dairy"],
-  gluten: ["gluten"], wheat: ["gluten"], maida: ["gluten"],
+  gluten: ["gluten"], wheat: ["gluten"], maida: ["gluten"], gehu: ["gluten"], gehun: ["gluten"],
   soy: ["soy"], soya: ["soy"], soybean: ["soy"],
   peanut: ["peanut"], groundnut: ["peanut"], moongphali: ["peanut"], mungfali: ["peanut"], mungphali: ["peanut"], moongfali: ["peanut"], singdana: ["peanut"],
   "tree nut": ["tree_nut"], treenut: ["tree_nut"], cashew: ["tree_nut"], almond: ["tree_nut"],
-  walnut: ["tree_nut"], pistachio: ["tree_nut"], kaju: ["tree_nut"], badam: ["tree_nut"],
+  walnut: ["tree_nut"], pistachio: ["tree_nut"], kaju: ["tree_nut"], badam: ["tree_nut"], akhrot: ["tree_nut"], pista: ["tree_nut"],
   nut: ["peanut", "tree_nut"],
-  egg: ["egg"], anda: ["egg"],
-  shellfish: ["shellfish"], prawn: ["shellfish"], shrimp: ["shellfish"], crab: ["shellfish"], crustacean: ["shellfish"],
-  fish: ["fish"],
+  egg: ["egg"], anda: ["egg"], ande: ["egg"],
+  shellfish: ["shellfish"], prawn: ["shellfish"], shrimp: ["shellfish"], crab: ["shellfish"], jhinga: ["shellfish"], crustacean: ["shellfish"],
+  fish: ["fish"], machli: ["fish"], machhli: ["fish"],
   seafood: ["fish", "shellfish"],
 };
 

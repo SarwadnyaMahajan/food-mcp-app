@@ -13,6 +13,7 @@ import { maskPii, restorePii, type Masked } from "@/privacy/mask";
 import type { Trace } from "@/server/trace";
 import { screen } from "./guard";
 import { answer, type ChatEvent, type GenieDeps } from "./genie";
+import { hinglish } from "./hinglish";
 import { newState, type ChatState } from "./state";
 import { connectTools } from "./tools";
 
@@ -132,7 +133,8 @@ export async function chat(db: Db, caller: Caller, input: ChatInput, deps: ChatD
     trace?.failed(err instanceof Error ? err.name : "unknown");
     state.pending = undefined; // after a failure, an old "yes" must not order anything
     console.error(JSON.stringify({ level: "error", source: "chat", conversationId: id, message: err instanceof Error ? err.message : "unknown" }));
-    send({ type: "error", message: "Something went wrong on my side. Nothing new was ordered unless you see an order above. Please try again." });
+    const sorry = "Something went wrong on my side. Nothing new was ordered unless you see an order above. Please try again.";
+    send({ type: "error", message: state.lang === "hi" ? hinglish(sorry) : sorry });
   } finally {
     if (safeToSave && replies.length) trace?.answered(replies.join("\n"));
     trace?.end();

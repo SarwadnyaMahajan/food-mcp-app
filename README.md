@@ -30,8 +30,8 @@ For a test login, sign up with any made-up email. We do not verify addresses, an
 | Chat that feels like a messaging app | Done. Bubbles, ticks, reply buttons, past chats, order news in the conversation, light and dark, phone and desktop |
 | G2 "Your usual" from past orders | Done. Also "repeat my last order" and questions such as "how much did I spend this month?" |
 | G3 Live tracking pushed to the page | Done |
-| Hindi and Hinglish | Common phrases by code, in Latin or Devanagari letters. The rest by AI |
-| Voice in and out | Done, with ElevenLabs. Tested with computer-made voices only |
+| Hindi and Hinglish | Common phrases by code, in Latin or Devanagari letters. The rest by AI. Ask in Hinglish and Genie answers in Hinglish. The bill and buttons stay in English |
+| Voice in and out | Done, with ElevenLabs, in Hindi and English. Accuracy was only checked with computer-made voices |
 | Ideas by time of day | Done. The start screen offers your usual, and safe dishes for breakfast, lunch, snacks, dinner or late night |
 | Group orders | Done. Friends add through a link, only the host can order |
 | Saved tastes | Done. "Remember I love paneer" changes the order of results, never what is safe |
@@ -94,6 +94,8 @@ The first run of our own requests scored 21 of 22. The miss was "something a tod
 The AI had understood. Our own code had not: it saw the word "teekha", ignored the "nahi" after it, and forced every search to spicy dishes. Code overruled a model that was right. It now checks for a denial on both sides of the word, and ten phrases like it are in the tests. Case 117 is therefore no longer unseen. The run from before the fix is kept in `evals/results/unseen-auto-before-fix.json`.
 
 On the last day a second one appeared. We gave the model a tool to look up the user's own orders, and it used it for "what do people around here usually order?", replying "I found no orders so far". The tool's description now says what it is not for. That run is in `evals/results/unseen-auto-day5-before-fix.json`.
+
+A third was older and worse, and no eval had caught it. In "allergic to milk, eggs and wheat" only the milk counted, because commas were dropped before the list was read. Allergies in the saved profile were never affected. Lists with commas, slashes and "aur" are now read in full, and more than 20 phrases like it are in the tests.
 
 What the first one taught us: code should overrule the AI on safety, but be careful about overruling it on meaning.
 
@@ -278,6 +280,8 @@ Evals judge the final order. We also held ten messy conversations with it, the w
 ## Voice
 
 Tap the microphone, speak for up to 15 seconds, and Genie answers aloud. ElevenLabs turns speech into text, and that text then follows the same path as typed messages, with the same rules. An order above ₹2,000 needs its second yes typed, because a microphone can mishear.
+
+Hinglish replies are spoken in Hindi, with the numbers as words. In a small test of eight prices, none written as digits was understood and all eight written as words were. The free plan has no native Indian voice, so a ready-made voice that is not Indian speaks the Hindi. If ElevenLabs is unavailable, the browser's own voice reads the reply.
 
 Voice uses ElevenLabs' free plan with no overage, so it cannot cost money. Daily caps, per person and in total, protect the quota. When they are reached, typing still works.
 

@@ -125,6 +125,26 @@ describe("voice", () => {
     expect(res.headers.get("content-type")).toBe("audio/mpeg");
     expect(JSON.parse(outside.mock.calls[0]![1]!.body as string).text).toMatch(/^Hi, I am Genie/);
   });
+  it("reads a Hinglish reply in Hindi, with the numbers spelled out", async () => {
+    const me = await signUp();
+    outside.mockImplementation(async () => new Response("mp3"));
+    const heard = async (text: string) => {
+      vi.unstubAllGlobals();
+      const { id, text: shown } = await say(me.cookie, text);
+      vi.stubGlobal("fetch", outside);
+      outside.mockClear();
+      expect((await speak.POST(req("/api/voice/speak", "POST", { conversation_id: id }, { cookie: me.cookie }))).status).toBe(200);
+      return { shown, ...(JSON.parse(outside.mock.calls[0]![1]!.body as string) as { text: string; language_code: string }) };
+    };
+    const hindi = await heard("masala dosa mangwa do");
+    expect(hindi.shown).toMatch(/₹\d+.*Order kar doon\?$/);
+    expect(hindi.language_code).toBe("hi");
+    expect(hindi.text).toMatch(/rupaye.*Order kar doon\?$/);
+    expect(hindi.text).not.toMatch(/[\d₹]/);
+    const english = await heard("I would like a masala dosa please");
+    expect(english.language_code).toBe("en");
+    expect(english.text).toMatch(/\d+ rupees.*Shall I place it\?$/);
+  });
   it("speaks prices in words, hides order ids and keeps the question", () => {
     expect(speakable("2 × Masala Dosa for ₹1,240. Shall I place it?")).toBe("2 Masala Dosa for 1240 rupees. Shall I place it?");
     expect(speakable("Done! Order ord_1a2b3c4d5e, ₹272, arriving in about 18 minutes.")).not.toContain("1a2b3c");

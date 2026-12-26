@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { languageOf } from "@/agent/language";
 
 const MOST_SECONDS = 15;
 const FORMATS = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
@@ -78,7 +79,13 @@ export function createSpeaker() {
       } catch {
         // The browser's own voice is free and always there.
         const words = new SpeechSynthesisUtterance(text);
-        words.lang = "en-IN";
+        const lang = languageOf(text) === "hi" ? "hi-IN" : "en-IN";
+        const voices = window.speechSynthesis?.getVoices() ?? [];
+        const voiceFor = (l: string) => voices.find((v) => v.lang.replace("_", "-") === l);
+        // Many computers have no Hindi voice. An Indian English one still reads Hinglish well.
+        const voice = voiceFor(lang) ?? voiceFor("en-IN");
+        words.voice = voice ?? null;
+        words.lang = voice?.lang ?? lang;
         window.speechSynthesis?.speak(words);
       }
     },

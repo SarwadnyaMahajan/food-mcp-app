@@ -146,7 +146,7 @@ Ordering itself has no queue on purpose. It is one short database transaction, a
 | Failure | What happens |
 |---|---|
 | A model is slow or silent | The next one is asked after 1.5 seconds, and the first good answer wins |
-| Voice is down or over its limit | A clear message, and typing works. Replies fall back to the browser's own voice |
+| Voice is down or over its limit | A clear message, and typing works. Replies fall back to the browser's own voice, Hindi or Indian English for Hinglish |
 | Every model is down or out of quota | Rules answer. Simple requests work as normal |
 | The AI has too many users | People wait up to 8 seconds in order, then code answers |
 | Redis is down | Each server counts its own limits and keeps its own line. After two failures it is left alone for 10 seconds, so nobody waits for it |

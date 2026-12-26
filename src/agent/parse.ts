@@ -14,7 +14,7 @@ const NUMBER = "\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|ek|tee
 /** What people type as an amount, also when we cannot serve it, so the reply can say why. */
 const AMOUNT = NUMBER.replace("\\d{1,3}", "-?\\d{1,4}");
 const toNumber = (s: string): number => NUMBER_WORDS[s] ?? Number(s);
-const ORDINALS: Record<string, number> = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, fifth: 5, "5th": 5, sixth: 6, "6th": 6, last: -1, pehla: 1, pehli: 1, dusra: 2, dusri: 2, teesra: 3, teesri: 3 };
+const ORDINALS: Record<string, number> = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, fifth: 5, "5th": 5, sixth: 6, "6th": 6, last: -1, pehla: 1, pehli: 1, dusra: 2, dusri: 2, doosra: 2, doosri: 2, teesra: 3, teesri: 3, chautha: 4, chauthi: 4, paanchva: 5, aakhri: -1 };
 
 export type Command =
   | { kind: "yes" } | { kind: "no" } | { kind: "track" } | { kind: "cancel_order" } | { kind: "view_cart" } | { kind: "clear_cart" }
@@ -102,8 +102,8 @@ export function parseCommand(raw: string): Command | null {
   if (/^(?:(?:ok|okay|great|nice|cool|perfect) )?(?:thanks?|thank (?:you|u)|thx|shukriya|dhanyavaad|dhanyawad)(?: (?:so|very|much|a lot|again|genie|bhai|yaar)){0,3}$/.test(t)) return { kind: "thanks" };
   if (/^(?:(?:ok|okay) )?(?:bye+|bye bye|good ?bye|good night|see (?:you|ya)|alvida|phir milenge)(?: (?:genie|later|bhai|soon)){0,2}$/.test(t)) return { kind: "bye" };
   if (/^(cancel|cancel it|cancel (my|the|this) (last )?order|(my |the )?order cancel( kar do| karo)?|please cancel (my|the) order)$/.test(t) || wantsToCancel(t)) return { kind: "cancel_order" };
-  if (/^(please )?(track( (it|my order|the order|order))?|where('s| is) (my|the) (order|food)( now)?|(what('s| is) the )?(order )?status( of my order)?|(mera )?(order|khana) (kahan|kaha) hai)$/.test(t)) return { kind: "track" };
-  if (/^((show|view|see|check|open|what('s| is) in) )?(me )?(my |the )?cart( please)?$/.test(t)) return { kind: "view_cart" };
+  if (/^(please )?(track( (it|my order|the order|order))?|where('s| is) (my|the) (order|food)( now)?|(what('s| is) the )?(order )?status( of my order)?|(mera )?(order|khana) (kahan|kaha)( tak)? (hai|pahuncha|aaya)|(mera )?(order|khana) kab (tak )?(aayega|aaega|ayega|pahunchega)|(mere )?order ka status( kya hai| batao)?)( please)?$/.test(t)) return { kind: "track" };
+  if (/^((show|view|see|check|open|what('s| is) in) )?(me )?(my |the )?cart( please)?$|^(?:mera |meri )?cart (?:dikhao|dikha do|dikhaiye|mein kya(?: kya)? hai|me kya(?: kya)? hai)$/.test(t)) return { kind: "view_cart" };
   if (/^(?:(?:what(?:'s| is) )?(?:the |my )?(?:total|bill)(?: amount| price| cost)?(?: now)?|how much (?:is (?:it|that|this|the total|my cart|my order)|(?:does|will) (?:it|that|this) cost)|kitna hua|kitne ka (?:hai|hua))$/.test(t)) return { kind: "view_cart" };
   for (const re of CAN_IT) {
     const m = t.match(re);
@@ -112,7 +112,7 @@ export function parseCommand(raw: string): Command | null {
   if (HOW_LONG.test(t)) return { kind: "eta" };
   const area = t.match(/^(?:(?:do|can|will|could) you (?:guys )?(?:deliver|send(?: food)?|come|order)|(?:is|are) (?:delivery|you) available) (?:to|in|at) (?!\d)([a-z][a-z ]{1,40})$/);
   if (area) return { kind: "area", place: area[1]! };
-  if (/^(?:(?:empty|clear) (?:my |the )?cart|(?:remove|delete|clear) (?:everything|all|it all|all of (?:it|them)))$/.test(t)) return { kind: "clear_cart" };
+  if (/^(?:(?:empty|clear) (?:my |the )?cart|(?:remove|delete|clear) (?:everything|all|it all|all of (?:it|them))|(?:mera )?cart (?:khali|saaf|clear) (?:karo|kar do|kar dijiye)|(?:sab|sab kuch) hata (?:do|dijiye))$/.test(t)) return { kind: "clear_cart" };
   if (/^(checkout|check out|preview( order)?|order now|that'?s (all|it)|i'?m done|done)$/.test(t)) return { kind: "preview" };
   if (/^(?:(?:no|nope|nahi) )?(?:show me )?(?:something else|another(?: one)?|a different one|kuch aur)(?: please)?$/.test(t)) return { kind: "another" };
   if (/^(?:(?:no|nope|nahi) )?(?:not (?:this|that)(?: one)?|i (?:don't|do not) (?:want|like) (?:this|that|it)(?: one)?|(?:yeh|ye) (?:wala )?nahi)$/.test(t)) return { kind: "others" };
@@ -137,7 +137,7 @@ export function parseCommand(raw: string): Command | null {
     t.match(new RegExp(`^(?:please |actually )?(?:make|change) (?:it|that|them|this|the (.+?)|(.+?))(?: to)? (${AMOUNT})(?: plates?| portions?)?(?: please)?$`)) ??
     t.match(new RegExp(`^(?:i(?:'d)? (?:want|need|like) |only |just )?()()(${AMOUNT}) (?:of (?:it|them|those|these)|plates?|portions?|chahiye)(?: please)?$`)) ??
     t.match(new RegExp(`^(?:actually|only|just|sirf|bas) ()()(${AMOUNT})(?: please)?$`)) ??
-    t.match(/^(?:isko|ise|inko)()() (ek|do|teen|chaa?r|paa?nch|\d+) (?:kar|bana) do$/);
+    t.match(/^(?:(?:isko|ise|inko) )?()()(ek|do|teen|chaa?r|paa?nch|\d+) (?:kar|bana) (?:do|dijiye)$/);
   // "make my budget 500" is a limit, not an amount of food.
   if (quantity && !/\b(?:budget|limit|total)\b/.test(quantity[1] ?? quantity[2] ?? "")) {
     const word = quantity[3]!;
@@ -168,6 +168,7 @@ const PERIODS: [RegExp, Period][] = [
 function parseHistory(t: string): Command | null {
   const usual = t.match(/^(?:(?:please )?(?:get me|give me|order|repeat|i want|i'll have|send) )?(?:my|the|your)? ?usual(?: order| wala)?(?: from (.+?))?(?: please)?$/);
   if (usual) return { kind: "usual", restaurant: usual[1]?.replace(/'s$/, "") };
+  if (/^(?:mera |wahi )?usual(?: wala)?(?: order)? (?:mangwa do|mangao|kar do|karo|laga do|bhej do|chahiye|de do)$/.test(t)) return { kind: "usual" };
   if (/^(?:(?:repeat|order|reorder) (?:my |the )?last order(?: again)?|(?:the )?same (?:as|like) last time|same again|order again|my last order again|(?:wahi )?pichl[ai] (?:baar )?(?:wala|wali)(?: order)?(?: kar do)?|wahi (?:wala|order)(?: kar do)?)(?: please)?$/.test(t)) return { kind: "usual", last: true };
 
   const asks: [RegExp, HistoryQuestion["measure"]][] = [
@@ -190,14 +191,42 @@ const FOOD_WORD = "(?!min|hour|hr|rs\\b|rupee|people|person|star|k\\b)[a-z]{3,}"
  * Removes each phrase it understands and returns what is left, so the rest can be searched for.
  * `badQuantity` means an amount was asked for that nobody can order, such as -5 or 100.
  */
+const isAllergen = (word: string) => {
+  const found = normaliseAllergens([word]);
+  return found.length > 0 && found.every(isKnownAllergen);
+};
+const ITEM = "(?:tree )?[a-z]+";
+/**
+ * Commas are dropped later on, so a list of allergens is joined with "and" first:
+ * "allergic to milk, eggs and wheat" is three allergies, not one.
+ */
+function joinAllergens(text: string): string {
+  // "no peanuts, fish curry" stays apart: that fish is a dish they want.
+  const next = `(?=(${ITEM})\\s*(?:$|[,.!?;/&]|(?:and|or|aur|ya|se|mat|nahi|nahin|nai|bilkul|allergy|allergies|allergic|intolerance|free)\\b))`;
+  const pairs = text.replace(new RegExp(`\\b(${ITEM})\\s*[,/&]\\s*(?:(?:and|or|aur|ya)\\s+)?${next}`, "g"), (all, a: string, b: string) => (isAllergen(a) && isAllergen(b) ? `${a} and ` : all));
+  // After "allergic to", a food we have no data on also belongs to the list when a known allergen follows it.
+  return pairs.replace(new RegExp(`((?:allerg(?:ic|y) (?:to|from)|intolerant to|can(?:'t|not) (?:eat|have))\\s+)(${ITEM}(?:\\s*(?:[,/&]\\s*(?:(?:and|or|aur|ya)\\s+)?|\\b(?:and|or|aur|ya)\\s+)${ITEM})+)`, "g"), (all: string, lead: string, list: string, at: number, whole: string) => {
+    const items = list.split(/\s*(?:[,/&]\s*(?:(?:and|or|aur|ya)\s+)?|\b(?:and|or|aur|ya)\s+)/);
+    // In "allergic to peanuts, egg biryani please" the egg is part of a dish they want.
+    const next = whole.slice(at + all.length).match(/^\s+([a-z]+)/)?.[1];
+    const dish = next && !FILLER.has(next) && !/^(?:and|or|aur|ya)$/.test(next);
+    const stop = items.findIndex((w, i) => FILLER.has(w) || (dish && i === items.length - 1));
+    const last = (stop < 0 ? items : items.slice(0, stop)).findLastIndex(isAllergen);
+    if (last < 1) return all;
+    const after = items.slice(last + 1).join(", ");
+    return lead + items.slice(0, last + 1).join(" and ") + (after && `, ${after}`);
+  });
+}
+
 export function extractLimits(raw: string): { limits: Limits; quantity?: number; badQuantity?: boolean; rest: string } {
-  let t = ` ${raw.toLowerCase().replace(/[’`]/g, "'").replace(/,(?=\d{3}\b)/g, "").replace(/[!?.,;:]+(?=\s|$)/g, " ")} `;
+  let t = ` ${joinAllergens(raw.toLowerCase().replace(/[’`]/g, "'")).replace(/,(?=\d{3}\b)/g, "").replace(/[!?.,;:]+(?=\s|$)/g, " ").replace(/\baur\b/g, "and")} `;
   const limits: Limits = {};
   const allergens = new Set<string>();
-  const take = (re: RegExp, use: (m: RegExpMatchArray) => boolean | void) => {
+  const take = (re: RegExp, use: (m: RegExpMatchArray) => boolean | string | void) => {
     t = t.replace(re, (...args) => {
       const m = args.slice(0, args.findIndex((a) => typeof a === "number")) as unknown as RegExpMatchArray;
-      return use(m) === false ? m[0]! : " ";
+      const left = use(m);
+      return left === false ? m[0]! : typeof left === "string" ? ` ${left} ` : " ";
     });
   };
 
@@ -226,12 +255,32 @@ export function extractLimits(raw: string): { limits: Limits; quantity?: number;
   take(/\b(?:spicy|teekha|teekhi|chatpata)\b/g, () => void (limits.minSpice = 3));
 
   take(/\bnot allergic to [a-z ]+/g, () => {});
+  const listed = (words: string) => words.split(/\s*(?:,|\band\b|\bor\b|&|\/)\s*/).map((w) => w.trim()).filter(Boolean);
   const known = (words: string, keepUnknown: boolean): boolean => {
-    const list = words.split(/\s*(?:,|\band\b|\bor\b|&|\/)\s*/).map((w) => w.trim()).filter(Boolean);
-    const found = normaliseAllergens(list);
+    const found = normaliseAllergens(listed(words));
     if (!keepUnknown && !found.every(isKnownAllergen)) return false;
     for (const a of found) allergens.add(a);
     return found.length > 0;
+  };
+  /** "allergic to peanuts and i want a dosa": the list ends where the sentence goes on. */
+  const stated = (words: string): boolean | string => {
+    const list = listed(words);
+    const stop = list.findIndex((w) => FILLER.has(w));
+    const mine = stop < 0 ? list : list.slice(0, stop);
+    return mine.length > 0 && known(mine.join(" and "), true) && (stop < 0 ? "" : list.slice(stop).join(" and "));
+  };
+  /** "no peanuts and dosa": the allergens count, and the other words stay for the search. */
+  const avoided = (lead: string, words: string): boolean | string => {
+    const list = listed(words);
+    const other = list.filter((w) => !known(w, false));
+    if (other.length === list.length) return false;
+    return other.length && !isAllergen(list[0]!) ? `${lead} ${other.join(" and ")}` : other.join(" and ");
+  };
+  /** "peanut and dairy allergy": the last word is always meant, and the known ones before it. */
+  const before = (words: string): boolean | string => {
+    const list = listed(words);
+    const last = list.pop()!;
+    return !FILLER.has(last) && known(last, true) && list.filter((w) => !known(w, false)).join(" and ");
   };
   take(/\b(?:i )?(?:don't|do not|can't|cannot|never) eat (?:any )?(?:meat|non[ -]?veg(?:etarian)?)\b/g, () => void (limits.vegOnly = true));
   // Hinglish puts these words after the food: "doodh se allergy hai", "moongphali mat dalna".
@@ -249,11 +298,12 @@ export function extractLimits(raw: string): { limits: Limits; quantity?: number;
   // "mushroom mat dalna" becomes "without mushroom", which the search understands.
   t = t.replace(/\b([a-z]{3,}) (?:mat|nahi|nahin|nai) (?:dalna|daalna|dalo|daalo|khata|khati)\b/g, (all, food: string) => (FILLER.has(food) ? all : `without ${food}`));
   // A stated allergy counts even when we have no data on it: the policy engine then blocks what it cannot verify.
-  take(/\b(?:i(?:'m| am| have)?(?: an?)? )?(?:allerg(?:ic|y) (?:to|from)|can(?:'t|not) (?:eat|have)|intolerant to)\s+((?:tree )?[a-z]+(?:(?: and | or |, ?| & )(?:tree )?[a-z]+)*)/g, (m) => known(m[1]!, true));
-  take(/\b(?:i )?(?:don't|do not|never) (?:eat|have)\s+((?:tree )?[a-z]+(?:(?: and | or | & )(?:tree )?[a-z]+)*)/g, (m) => known(m[1]!, false));
-  take(/\b((?:tree )?[a-z]+)[ -](?:allergy|allergies|intolerance|intolerant)\b/g, (m) => known(m[1]!, true));
-  take(/\b((?:tree )?[a-z]+)[ -]free\b/g, (m) => known(m[1]!, false));
-  take(/\b(?:no|without|avoid|bina)\s+((?:tree )?[a-z]+(?:(?: and | or | & )(?:tree )?[a-z]+)*)/g, (m) => known(m[1]!, false));
+  take(/\b(?:i(?:'m| am| have)?(?: an?)? )?(?:allerg(?:ic|y) (?:to|from)|can(?:'t|not) (?:eat|have)|intolerant to)\s+((?:tree )?[a-z]+(?:(?: and | or |, ?| & )(?:tree )?[a-z]+)*)/g, (m) => stated(m[1]!));
+  take(/\b(?:my |food )*allergies\s+(are |include )?((?:tree )?[a-z]+(?:(?: and | or | & )(?:tree )?[a-z]+)*)/g, (m) => (m[1] || isAllergen(listed(m[2]!)[0]!)) && stated(m[2]!));
+  take(/\b(?:i )?(?:don't|do not|never) (?:eat|have)\s+((?:tree )?[a-z]+(?:(?: and | or | & )(?:tree )?[a-z]+)*)/g, (m) => avoided("no", m[1]!));
+  take(/\b((?:tree )?[a-z]+(?: (?:and|or) (?:tree )?[a-z]+)*)[ -](?:allergy|allergies|intolerance|intolerant)\b/g, (m) => before(m[1]!));
+  take(/\b((?:tree )?[a-z]+(?: (?:and|or) (?:tree )?[a-z]+)*)[ -]free\b/g, (m) => isAllergen(m[1]!.split(" ").at(-1)!) && before(m[1]!));
+  take(/\b(no|without|avoid|bina)\s+((?:tree )?[a-z]+(?:(?: and | or | & )(?:tree )?[a-z]+)*)/g, (m) => avoided(m[1]!, m[2]!));
 
   take(/\b(?:i(?:'m| am) )?(?:a )?(?:pure )?vegan\b/g, () => {
     limits.vegOnly = true;
@@ -289,7 +339,7 @@ const CUISINES: [RegExp, string][] = [
 
 /** Words that say when, who or how to order, but not what. */
 const FILLER = new Set(
-  "i'd i'll i've sure hi hello hey namaste mood help each one plate plates plet khani khaani hona bajat does cost costs price prices wanna having order add get give me us i i'm im am want need would like love have some something anything someone nice good tasty yummy great food khana khaana meal lunch dinner supper tonight today now please pls can could you your we my our for the a an of to from in at on and or with that this it is are be do kuch chahiye mujhe mangwa mangao dikhao bhai yaar ka ki ke hai office home party friends family people persons everyone hungry feel feeling craving quick quickly fast urgent asap whatever they recommend recommended best top popular show find suggest suggestion recommend search looking look options option what which any available really very just also actually maybe let's lets try place whole total order's deliver delivered delivery arrives than less more around about near nearby by kar karo do dijiye dedo mangwa mangao khilao mein tak wala wali sa si se hi bhi to toh na please abhi zara thoda order remember note rakhna rakho ok okay then too hmm accha acha phir instead change make budget limit".split(" "),
+  "i'd i'll i've sure hi hello hey namaste mood help each one plate plates plet khani khaani hona bajat does cost costs price prices wanna having order add get give me us i i'm im am want need would like love have some something anything someone nice good tasty yummy great food khana khaana meal lunch dinner supper tonight today now please pls can could you your we my our for the a an of to from in at on and or with that this it is are be do kuch chahiye mujhe mangwa mangao dikhao bhai yaar ka ki ke hai office home party friends family people persons everyone hungry feel feeling craving quick quickly fast urgent asap whatever they recommend recommended best top popular show find suggest suggestion recommend search looking look options option what which any available really very just also actually maybe let's lets try place whole total order's deliver delivered delivery arrives than less more around about near nearby by kar karo do dijiye dedo mangwa mangao khilao mein tak wala wali sa si se hi bhi to toh na please abhi zara thoda bhook bhookh lagi khila khilaiye order remember note rakhna rakho ok okay then too hmm accha acha phir instead change make budget limit".split(" "),
 );
 
 export type FoodRequest = { subject: string; cuisine?: string; restaurant?: string; browsing: boolean };

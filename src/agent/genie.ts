@@ -3,6 +3,8 @@ import { z } from "zod";
 import { MEASURES, PERIODS, type HistoryQuestion, type Usual } from "@/core/history";
 import { inputs, type ToolName } from "@/mcp/schemas";
 import { romanise } from "./hindi";
+import { hinglish } from "./hinglish";
+import { languageOf } from "./language";
 import { runModel, type ModelIo, type ModelUse, type Provider } from "./llm";
 import type { Breaker } from "@/server/breaker";
 import type { Enter } from "@/server/queue";
@@ -147,7 +149,9 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
   const { emit } = deps;
   /** Code reads this. The model gets the original script. */
   const text = romanise(original);
-  const say = (t: string) => emit({ type: "text", text: t });
+  state.lang = languageOf(original, state.lang);
+  /** Everything below is written in English once. People who write Hindi or Hinglish read it in Hinglish. */
+  const say = (t: string) => emit({ type: "text", text: state.lang === "hi" ? hinglish(t) : t });
 
   const call: CallTool = async (name, args) => {
     const started = performance.now();
@@ -419,7 +423,7 @@ export async function answer(deps: GenieDeps, state: ChatState, original: string
       state.pending = undefined;
       return say("Happy to help! What are you in the mood for: something spicy, a biryani, a light meal or a dessert? You can add a budget too.");
     }
-    if (!request.subject && !request.cuisine && !/\b(food|order|get|give|want|something|meal|lunch|dinner|breakfast|eat|khana|kuch|show|find|any|under|biryani)\b/.test(tidy(text))) {
+    if (!request.subject && !request.cuisine && !/\b(food|order|get|give|want|something|meal|lunch|dinner|breakfast|eat|khana|kuch|show|find|any|under|biryani|andar|dikhao|chahiye|khilao)\b/.test(tidy(text))) {
       return say("Got it, I will stick to that in this chat. What would you like to eat?");
     }
 

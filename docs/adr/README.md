@@ -37,3 +37,6 @@ Logs show that something was slow; a trace shows which step. Notes are taken in 
 
 ## 12. A cart for each chat, not for each person
 A new chat feels like a new order. With one cart per person, yesterday's dishes were still in it, and a dish from another restaurant was refused for no visible reason. Now each chat has its own cart, allergies mentioned in it and bill. **The cost:** a dish added from Claude no longer shows in the web cart, only once it is ordered. An allergy mentioned in one chat is not known in the next, so Genie says to add it to the profile, which always applies. **Reconsider if** people want to move dishes between chats.
+
+## 13. Hinglish from a phrasebook, not from the AI
+Most replies are written by code, so they were English even when the question was Hinglish. Asking a model to translate would add seconds, use the free quota and could change a price or an allergy. A phrasebook does it at once, and a test checks that every sentence keeps its numbers and names. **The cost:** a new sentence needs a Hinglish line, or the test fails. **Reconsider if** Genie should speak several more languages.

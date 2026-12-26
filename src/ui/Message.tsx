@@ -20,7 +20,7 @@ const TOOL_LABELS: Record<string, string> = {
 };
 const REFUSED: Record<string, string> = { OVER_MAX_TOTAL: "over your limit", RESTAURANT_CONFLICT: "one restaurant per order", NEEDS_RECONFIRMATION: "needs a second yes", CART_CHANGED: "the cart changed", CONFIRMATION_EXPIRED: "the preview expired" };
 /** Replies that end in a yes or no question get buttons, also after a reload. */
-const ASKS = /(?:Shall I|Are you sure)[^?]*\?\s*$/;
+const ASKS = /(?:(?:Shall I|Are you sure)[^?]*|\bdoon)\?\s*$/;
 
 /** Saved messages have the database's number, new ones a random id. */
 export const isNew = (t?: Turn) => !!t && !/^\d+$/.test(t.id);

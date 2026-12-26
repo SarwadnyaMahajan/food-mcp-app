@@ -113,7 +113,7 @@ describe("your usual", () => {
     expect(r.text).toContain("Shall I place it?");
     expect(await inCart(me)).toEqual([[a.id, 2]]);
     expect(await db.$count(orders, eq(orders.userId, me.userId))).toBe(1);
-    expect((await say("haan, order kar do")).text).toContain("is placed");
+    expect((await say("haan, order kar do")).text).toContain("aapka order place ho gaya");
     expect(await db.$count(orders, eq(orders.userId, me.userId))).toBe(2);
   });
   it("leaves out a dish that a newer allergy blocks", async () => {
@@ -134,7 +134,7 @@ describe("your usual", () => {
     await pastOrder(me, [[bad, 1]], daysAgo(3));
     const say = talk(me);
     await say("mujhe doodh se allergy hai");
-    expect((await say("my usual")).text).toContain("cannot repeat");
+    expect((await say("my usual")).text).toContain("dobara nahi ho sakta");
     expect(await inCart(me)).toEqual([]);
   });
   it("respects a diet mentioned earlier in the same chat", async () => {
@@ -199,9 +199,34 @@ describe("Hindi script in chat", () => {
     const me = await newUser(db);
     const say = talk(me);
     const r = await say("मुझे 300 के अंदर मसाला डोसा चाहिए, मूंगफली मत डालना");
-    expect(r.text).toMatch(/Masala Dosa.*Shall I place it\?/);
+    expect(r.text).toMatch(/Masala Dosa.*Order kar doon\?/);
     expect((await viewCart(db, me)).exclude_allergens).toEqual(["peanut"]);
-    expect((await say("हाँ, ऑर्डर कर दो")).text).toContain("is placed");
+    expect((await say("हाँ, ऑर्डर कर दो")).text).toContain("place ho gaya");
+  });
+});
+
+describe("replies in the person's own language", () => {
+  it("stays in Hinglish through a whole order, and goes back to English when they do", async () => {
+    const me = await newUser(db, { diet: "veg", budget: 5000 });
+    const say = talk(me);
+    const first = await say("kuch to teekha dikhao.");
+    expect(first.text).toBe("Yeh rahe kuch options jo aapke liye sahi hain. Jo pasand ho uska number bataiye.");
+    expect(first.options.length).toBeGreaterThan(1);
+    expect((await say("option 1")).text).toMatch(/^1 × .+, ₹\d+, lagbhag \d+ minute mein\..*Order kar doon\?$/);
+    expect((await say("isko 2 kar do")).text).toMatch(/^2 × .*Order kar doon\?$/);
+    expect((await say("yes")).text).toMatch(/^Ho gaya! .* place ho gaya\. Order TW-/);
+    expect((await say("track my order please")).text).toMatch(/^Your order from .* is placed\.$/);
+    expect((await say("mera order kahan hai")).text).toMatch(/se aapka order place ho gaya hai\.$/);
+  });
+  it("keeps every safety message, and its own examples work", async () => {
+    const me = await newUser(db, { diet: "veg", allergens: ["peanut"] });
+    const say = talk(me);
+    expect((await say("mujhe doodh se allergy hai")).text).toContain("Ab se is chat mein dairy wali koi dish nahi dikhegi.");
+    expect((await say("saans nahi aa rahi, chikki khayi thi")).text).toContain("abhi 112 par call kijiye");
+    for (const example of ["kuch teekha 300 ke andar, 30 minute mein", "teekha 300 ke andar"]) {
+      const r = await talk(await newUser(db))(example);
+      expect([r.failed, r.options.length > 0 || /Order kar doon\?$/.test(r.text)]).toEqual([false, true]);
+    }
   });
 });
 

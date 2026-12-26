@@ -1,3 +1,5 @@
+import { inWords } from "@/agent/hinglish";
+import type { Lang } from "@/agent/language";
 import { DomainError } from "@/core/errors";
 import { createSharedBreaker } from "@/server/shared-breaker";
 import { isOff } from "@/server/switches";
@@ -52,13 +54,17 @@ export async function listen(audio: Blob): Promise<string> {
   return (data.text ?? "").trim();
 }
 
-/** Makes a reply pleasant to hear: no symbols or order ids, and not too long. */
-export function speakable(text: string): string {
+/**
+ * Makes a reply pleasant to hear: no symbols or order ids, and not too long.
+ * In Hindi, every number is spelled out: tested on 8 prices, the voice said digits so that none was understood, and all 8 as words.
+ */
+export function speakable(text: string, lang: Lang = "en"): string {
   const clean = text
     .replace(/\[(?:PHONE|EMAIL|UPI|ADDRESS)_\d+\]/g, "your details")
     .replace(/ ?Order [A-Za-z0-9_-]{8,}, ?/g, " ")
-    .replace(/₹\s?([\d,]+)/g, (_, n: string) => `${n.replaceAll(",", "")} rupees`)
+    .replace(/₹\s?(\d[\d,]*\d|\d)/g, (_, n: string) => `${n.replaceAll(",", "")} ${lang === "hi" ? "rupaye" : "rupees"}`)
     .replace(/(\d+) × /g, "$1 ")
+    .replace(/\d+(?!\.\d)(?<!\d\.\d*)/g, (n) => (lang === "hi" && n.length < 8 ? inWords(Number(n)) : n))
     .replace(/\s+/g, " ").trim();
   if (clean.length <= LONGEST_SPOKEN) return clean;
   // The question at the end matters most, so it is always kept.
@@ -72,9 +78,9 @@ export function speakable(text: string): string {
   return start + last;
 }
 
-export async function speak(text: string): Promise<ReadableStream<Uint8Array>> {
+export async function speak(text: string, lang: Lang = "en"): Promise<ReadableStream<Uint8Array>> {
   const res = await ask(`/text-to-speech/${VOICE}/stream?output_format=mp3_22050_32`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, model_id: "eleven_flash_v2_5" }),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, model_id: "eleven_flash_v2_5", language_code: lang }),
   }, 8_000);
   return res.body!;
 }
