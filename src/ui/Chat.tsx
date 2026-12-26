@@ -11,6 +11,7 @@ import { CartPanel } from "./CartPanel";
 import { allergenLabel, dietLabel } from "./choices";
 import { ChatList, type ChatSummary } from "./ChatList";
 import type { Group } from "./GroupBox";
+import { FullScreen } from "./FullScreen";
 import { Avatar, BackIcon, BagIcon, BinIcon, HelpIcon, MicIcon, SendIcon } from "./icons";
 import { Wave } from "./koko/Wave";
 import { isNew, Message, type Turn } from "./Message";
@@ -55,6 +56,16 @@ export function Chat({ name, diet, allergens }: ChatProps) {
   const conversation = useRef<string | null>(null);
   const status = useRef<Order["status"] | null>(null);
   const bottom = useRef<HTMLLIElement>(null);
+  /** A phone keyboard, a turned phone or full screen changes the room for the chat. Whoever was reading the end stays there. */
+  const log = useCallback((box: HTMLDivElement | null) => {
+    if (!box) return;
+    let atEnd = true;
+    const look = () => { atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80; };
+    const watch = new ResizeObserver(() => { if (atEnd) box.scrollTop = box.scrollHeight; });
+    box.addEventListener("scroll", look, { passive: true });
+    watch.observe(box);
+    return () => { box.removeEventListener("scroll", look); watch.disconnect(); };
+  }, []);
   const input = useRef<HTMLInputElement>(null);
 
   const refreshList = useCallback(() => void api<{ chats: ChatSummary[] }>("/api/chats").then((d) => setChats(d.chats), () => {}), []);
@@ -301,6 +312,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
           <Avatar />
           <div className="who"><b>Genie</b><span>{thinking ? "typing…" : recording ? "listening…" : "online"}</span></div>
           <button className="icon" aria-label="Get help with an order" title="Get help" disabled={busy} onClick={() => void send("Help with my order")}><HelpIcon /></button>
+          <FullScreen />
           <button className="icon bag" aria-label={`Open the cart, ${count} ${count === 1 ? "item" : "items"}, ${rupees(cart?.total ?? 0)}`} onClick={() => setView("cart")}>
             <BagIcon />{count > 0 && <m.span key={count} className="count num" initial={{ scale: 1.5 }} animate={{ scale: 1 }}>{count}</m.span>}
           </button>
@@ -310,7 +322,7 @@ export function Chat({ name, diet, allergens }: ChatProps) {
             <m.button key="pinned" className="pinned" initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} onClick={() => setView("cart")}><b>{orderLabel(order)}</b><span>{order.restaurant.name}, <span className="num">{rupees(order.total)}</span></span></m.button>
           )}
         </AnimatePresence>
-        <div className="log">
+        <div className="log" ref={log}>
           <p className="rule"><b>{dietLabel(diet)}</b>{avoid.length ? <>, never with <b>{avoid.map(allergenLabel).join(", ")}</b></> : ", no allergies saved"}. <Link href="/profile">Change</Link><br />Genie never orders until you say yes.</p>
           {empty && !busy ? (
             <m.div className="starters" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
