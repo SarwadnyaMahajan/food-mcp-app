@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
+import { GoogleButton } from "./Google";
 
 /** `next` is always a path our own page built, never one from the address bar. */
-export function AuthForm({ next = "/", mail = false }: { next?: string; /** True when we can send a link for a new password. */ mail?: boolean }) {
+export function AuthForm({ next = "/", mail = false, google = false }: { next?: string; google?: boolean; /** True when we can send a link for a new password. */ mail?: boolean }) {
   const [forgot, setForgot] = useState<"" | "ask" | "sent">("");
   const [creating, setCreating] = useState(true);
   const [error, setError] = useState("");
@@ -75,6 +77,7 @@ export function AuthForm({ next = "/", mail = false }: { next?: string; /** True
   return (
     <form className="form" onSubmit={submit}>
       <h2>{creating ? "Create your account" : "Sign in"}</h2>
+      {google && <><GoogleButton next={next} /><p className="split"><span>or</span></p></>}
       {creating && (
         <label className="field"><span>Name</span><input name="name" autoComplete="name" required maxLength={60} /></label>
       )}
@@ -95,6 +98,7 @@ export function AuthForm({ next = "/", mail = false }: { next?: string; /** True
         {creating ? "I already have an account" : "I need an account"}
       </button>
       {mail && !creating && <button type="button" className="btn link" onClick={() => { setForgot("ask"); setError(""); }}>I forgot my password</button>}
+      <small className="muted">What we save and who sees it: <Link href="/privacy">privacy policy</Link></small>
     </form>
   );
 }

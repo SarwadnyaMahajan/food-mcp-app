@@ -20,7 +20,7 @@ For a test login, sign up with any made-up email. We do not verify addresses, an
 
 | Requirement | Status |
 |---|---|
-| M1 Sign-up, login, profile | Done. A forgotten password and confirming an address work once a mailbox is set up (`SMTP_URL`, `MAIL_FROM`). Without one, those links are hidden |
+| M1 Sign-up, login, profile | Done. A forgotten password and confirming an address work once a mailbox is set up (`SMTP_URL`, `MAIL_FROM`). Without one, those links are hidden. "Continue with Google" appears once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set |
 | First questions | Done. Genie asks diet, allergies and address once. An allergy mentioned later is saved too, and all of them are always shown in the chat |
 | Addresses and notes | Done. Several addresses, also for someone else with their name and phone. Genie asks which one, and takes a note for the chef |
 | Paying and offers | Done, as a demo. Cash on delivery, or a UPI QR code that takes no money. Two offers, used only when someone asks for one |
@@ -331,6 +331,8 @@ With a free [LangSmith](https://docs.langchain.com/langsmith/usage-and-billing) 
 The code is one file, `src/server/trace.ts`.
 
 ## Privacy
+
+The app tells people the same in plain words at `/privacy`.
 
 - The saved diet, allergies, name, email and address are never sent to an AI model.
 - Assistants and tools see only the name of a saved address, such as "Office, Pune". The full address, and the name and phone of whoever receives the food, stay with us.

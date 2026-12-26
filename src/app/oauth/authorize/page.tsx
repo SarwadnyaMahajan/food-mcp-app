@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { checkRequest, findClient, OAuthError } from "@/core/oauth";
 import { getDb } from "@/db/client";
-import { getAuth, siteUrl } from "@/server/auth";
+import { getAuth, googleOn, siteUrl } from "@/server/auth";
 import { mcpUrl } from "@/server/oauth";
 import { loadProfile } from "@/server/session";
 import { mailOn } from "@/server/mail";
@@ -39,7 +39,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
 
   const here = `/oauth/authorize?${new URLSearchParams(query as Record<string, string>)}`;
   const session = await (await getAuth()).api.getSession({ headers: await headers() });
-  if (!session) return box(<><div className="form"><h1>Connect {client.name} to Twiggy</h1><p>Sign in first. {client.name} never sees your password.</p></div><AuthForm next={here} mail={mailOn()} /></>);
+  if (!session) return box(<><div className="form"><h1>Connect {client.name} to Twiggy</h1><p>Sign in first. {client.name} never sees your password.</p></div><AuthForm next={here} mail={mailOn()} google={googleOn()} /></>);
   if (!(await loadProfile(session.user.id))) return <Welcome name={session.user.name.split(" ")[0] ?? "there"} next={here} />;
   return box(<Consent app={client.name} host={new URL(client.redirectUri).host} email={/^guest-.*@example\.com$/.test(session.user.email) ? "a guest" : session.user.email} query={query} denied={back({ error: "access_denied" })} />);
 }

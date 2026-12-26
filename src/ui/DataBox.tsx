@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { api } from "./api";
 
@@ -25,6 +26,7 @@ export function DataBox({ saved }: { saved: Taste[] }) {
         </ul>
       ) : <p className="muted">Nothing yet. In the chat, say &quot;remember I love paneer&quot;.</p>}
       <h2>Your data</h2>
+      <p className="muted">What we save and who sees it: <Link href="/privacy">privacy policy</Link></p>
       <div className="actions">
         <a className="btn" href="/api/account" download="twiggy-genie-data.json">Download my data</a>
         {!sure && <button className="btn" onClick={() => setSure(true)}>Delete my account</button>}

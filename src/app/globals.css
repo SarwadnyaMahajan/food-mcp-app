@@ -161,7 +161,12 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .settings > .form { width: 100%; background: var(--card); border-radius: 14px; padding: 1.5rem 1.25rem; box-shadow: var(--shade); }
 .settings .form .form { width: 100%; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.policy h2 { font-size: 1.1875rem; margin-top: .5rem; }
+.policy ul { margin: 0; padding-left: 1.25rem; display: grid; gap: .5rem; }
 .or { display: grid; gap: .5rem; }
+.google { display: flex; align-items: center; justify-content: center; gap: .625rem; width: 100%; }
+.split { display: flex; align-items: center; gap: .75rem; margin: 0; color: var(--muted); font-size: .875rem; }
+.split::before, .split::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 code.token { display: block; overflow-wrap: anywhere; background: var(--soft); border-radius: 10px; padding: .75rem; font-size: .9375rem; }
 
 /* The chat screen: past chats, conversation, cart */

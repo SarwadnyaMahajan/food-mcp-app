@@ -61,3 +61,6 @@ An order for 8 pm is placed at once, after the same bill and the same yes, and t
 
 ## 20. Family cards only add rules
 A meal for Mom follows her card and the account's own rules together, even when only she eats it. That can hide a dish that would be fine for her, but nobody has to work out whose rules win, and a mistake can only make the choice smaller. Cards accept only allergens we have data on.
+
+## 21. Google sign-in in our own login
+Neon offers a ready-made login with Google. It keeps its users in its own tables, while orders, allergies and assistants' sign-ins belong to ours, so every Google user would exist twice. Neon also says its shared Google app is not for live sites. Better Auth, which we already run, can do Google itself. We ask only for name and email and store none of Google's keys. **The cost:** someone who signed up with a password and never confirmed the address has to connect Google in their profile first. **Reconsider if** we no longer want to run a login ourselves.
